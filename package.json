@@ -1,0 +1,15 @@
+{
+  "name": "musicianship",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "build": "node scripts/site.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
+    "vexflow": "5.11.0"
+  }
+}

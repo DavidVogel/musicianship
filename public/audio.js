@@ -1,0 +1,83 @@
+import { midi } from './music.js'
+
+let context
+let voices = []
+let request = 0
+let timer
+let preview = null
+let previewRequest = 0
+
+// Start unlocking Web Audio in the user gesture, before the first drag movement.
+export async function prepareAudio() {
+  context ??= new AudioContext()
+  if (context.state !== 'running') await context.resume()
+}
+
+function soundNote(pitch, at, end) {
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  oscillator.type = 'triangle'
+  oscillator.frequency.value = 440 * 2 ** ((midi[pitch] - 69) / 12)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(0.19, at + 0.018)
+  gain.gain.exponentialRampToValueAtTime(0.09, end - 0.06)
+  gain.gain.exponentialRampToValueAtTime(0.0001, end)
+  oscillator.connect(gain).connect(context.destination)
+  oscillator.onended = () => {
+    oscillator.disconnect()
+    gain.disconnect()
+    if (preview?.oscillator === oscillator) preview = null
+  }
+  oscillator.start(at)
+  oscillator.stop(end + 0.01)
+  return { oscillator, gain }
+}
+
+export function stopAudition() {
+  ++previewRequest
+  if (!preview) return
+  const now = context.currentTime
+  const level = preview.gain.gain
+  const current = level.value
+  level.cancelScheduledValues(now)
+  level.setValueAtTime(current, now)
+  level.linearRampToValueAtTime(0, now + 0.008)
+  preview.oscillator.stop(now + 0.009)
+  preview = null
+}
+
+export async function auditionPitch(pitch) {
+  stopAudition()
+  const token = previewRequest
+  await prepareAudio()
+  if (token !== previewRequest) return
+  const now = context.currentTime
+  preview = soundNote(pitch, now, now + 0.24)
+}
+
+export function stopAudio() {
+  ++request
+  clearTimeout(timer)
+  stopAudition()
+  for (const voice of voices) {
+    try { voice.stop() } catch { /* The scheduled note has already ended. */ }
+  }
+  voices = []
+}
+
+export async function play(notes, onEnd) {
+  stopAudio()
+  const token = request
+  await prepareAudio()
+  if (request !== token) return
+  const start = context.currentTime + 0.04
+  const beat = 60 / 84
+  let offset = 0
+  for (const { pitch, beats } of notes) {
+    const at = start + offset
+    offset += beats * beat
+    if (pitch === null) continue
+    voices.push(soundNote(pitch, at, start + offset - 0.045).oscillator)
+  }
+  timer = setTimeout(() => { if (request === token) { voices = []; onEnd() } }, (offset + 0.07) * 1000)
+}
