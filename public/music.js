@@ -127,13 +127,29 @@ export function measureFeedback(expected, actual, { count, rhythm, pitch, noteIs
   return details.join(' ')
 }
 
+// Preserve both bars so a missed attack can be heard in its original position.
+export function rhythmFollowup(target, firstCheck) {
+  const missedBars = firstCheck.flatMap((bar, index) => bar.rhythm ? [] : [index])
+  if (!missedBars.length) return null
+  return { missedBars, target: target.map(({ beats }) => ({ pitch: 0, beats })) }
+}
+
 // Draw each phrase once per cycle. Consecutive exercises use different pitch contours.
-export function drawPhrase(used, previous) {
+export function drawPhrase(used, previous, missedBars = []) {
   const sameContour = notes => previous && notes.map(n => n.pitch).join() === previous.map(n => n.pitch).join()
   let pool = phrases.filter(p => !used.has(p) && !sameContour(p))
   if (!pool.length) {
     used.clear()
     pool = phrases.filter(p => !sameContour(p))
+  }
+  if (missedBars.length) {
+    const rhythm = bar => bar.map(note => note.beats).join()
+    const source = measures(previous).map(rhythm)
+    const related = pool.filter(phrase => {
+      const bars = measures(phrase)
+      return missedBars.every(index => rhythm(bars[index]) === source[index])
+    })
+    if (related.length) pool = related
   }
   const next = pool[Math.floor(Math.random() * pool.length)]
   used.add(next)
