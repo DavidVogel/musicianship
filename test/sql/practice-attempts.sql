@@ -68,9 +68,39 @@ begin
   exception when check_violation then null;
   end;
 end$$;
+reset role;
+\ir ../../supabase/migrations/202611280003_sight_singing.sql
+set role authenticated;
+do $$
+declare
+  round_id uuid := gen_random_uuid();
+begin
+  perform public.record_sight_singing(auth.uid(),round_id,'0/1 2/2 1/3',now(),'partial');
+  perform public.record_sight_singing(auth.uid(),round_id,'0/1 2/2 1/3',now(),'close');
+  if not exists(select from public.practice_attempts where attempt_id=round_id and self_assessment='partial'
+      and completed and first_pitch is null and first_rhythm is null and measure_count is null)
+    then raise exception 'retry changed self-assessment'; end if;
+  perform public.record_sight_singing(auth.uid(),gen_random_uuid(),'4/2 2/1 3/3',now(),'practicing');
+  if (select count(*) from public.practice_attempts) <> 6 then raise exception 'unexpected mixed history'; end if;
+  begin
+    perform public.record_sight_singing(auth.uid(),gen_random_uuid(),'phrase',now(),'correct');
+    raise exception 'unknown self-assessment permitted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.record_attempt(auth.uid(),gen_random_uuid(),'singing.steps-skips.v1','phrase',now(),2,2,2,true);
+    raise exception 'scored singing attempt permitted';
+  exception when check_violation then null;
+  end;
+end$$;
 set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
 do $$begin
   if exists(select from public.practice_attempts) then raise exception 'other history visible'; end if;
+  begin
+    perform public.record_sight_singing('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'phrase',now(),'close');
+    raise exception 'cross-account singing write permitted';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.record_staff_reading('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'F4 C4',now(),true,null);
     raise exception 'cross-account staff write permitted';
@@ -85,6 +115,11 @@ end$$;
 reset role;
 set role anon;
 do $$begin
+  begin
+    perform public.record_sight_singing(gen_random_uuid(),gen_random_uuid(),'phrase',now(),'close');
+    raise exception 'anonymous singing RPC permitted';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.record_staff_reading(gen_random_uuid(),gen_random_uuid(),'F4 C4',now(),true,null);
     raise exception 'anonymous staff RPC permitted';

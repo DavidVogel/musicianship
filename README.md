@@ -8,6 +8,12 @@ The [training system plan](docs/training-system-plan.md) outlines the proposed c
 
 With Node.js 22+ installed, run `npm ci`, then `npm start` and open <http://127.0.0.1:4173>. Run `npm test` for the notation, phrase, and grading checks. The local server serves VexFlow with the bundled Bravura music font for both the staff and duration controls.
 
+## Try sight singing
+
+Play **Starting pitch** and sing the two measures from the staff. The hint names the notes of a skip and the beat where it lands. Play **Reference melody**, then choose how closely your singing matched. Choose **Sing another phrase** to try a different contour, or continue to dictation.
+
+Guests can complete successive rounds. Signed-in history keeps one entry per response labeled **Self-assessed**. Before publishing this version, apply the [sight-singing migration](supabase/migrations/202611280003_sight_singing.sql) after the staff-reading migration.
+
 ## Try staff reading
 
 Choose **Read and place notes**. Name the displayed treble-clef note from C4 through G4, then continue to placement. Tap the staff or use the staff-position menu to place the requested note. You can move it until you select **Check placement**. Each round reports identification and placement separately, each out of one.
