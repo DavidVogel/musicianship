@@ -6,7 +6,7 @@ import { publicConfig, vendors } from './scripts/site.js'
 const config = publicConfig(process.env, true)
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
-  ['/index.html', ['index.html', 'text/html']],
+  ...['index.html', 'privacy.html', 'terms.html'].map(file => ['/' + file, [file, 'text/html']]),
   ...Object.entries(vendors).map(([name, path]) => ['/vendor/' + name, ['../node_modules/' + path, 'text/javascript']]),
   ['/style.css', ['style.css', 'text/css']],
   ...['app', 'audio', 'music', 'staff', 'account', 'progress'].map(name => ['/' + name + '.js', [name + '.js', 'text/javascript']])

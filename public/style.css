@@ -53,3 +53,10 @@ nav{display:flex;gap:25px;border-bottom:1px solid #bbc7b7;margin-bottom:22px}.st
 #account p{margin:0 0 8px}
 #account ul{padding-left:1.25rem}
 #account ul:empty{display:none}
+
+.policy { max-width: 76ch; }
+.policy h2 { margin: 1.5em 0 .4em; font-size: 1.55rem; }
+.policy p { line-height: 1.65; }
+.policy-date { color: var(--muted); }
+.policy-links { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+.policy a, .policy-links a, .mast-inner a { color: var(--green); text-underline-offset: .18em; }
