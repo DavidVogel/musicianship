@@ -1,4 +1,5 @@
-import { pendingWrites } from './progress.js'
+import { unitOne } from './skills.js'
+import { describeAttempt, pendingWrites } from './progress.js'
 
 const panel = document.querySelector('#account')
 const names = { google: 'Google', github: 'GitHub', apple: 'Apple', facebook: 'Facebook' }
@@ -37,17 +38,15 @@ async function sync(account) {
         if (active !== account) return
       }
       const { data, count } = await account.client.from('practice_attempts')
-        .select('first_checked_at,first_pitch,first_rhythm,measure_count,completed', { count: 'exact' })
-        .eq('user_id', account.id).eq('skill_id', 'dictation.steps-skips.v1')
+        .select('skill_id,first_checked_at,first_pitch,first_rhythm,measure_count,completed', { count: 'exact' })
+        .eq('user_id', account.id).in('skill_id', [unitOne.melody.id, unitOne.rhythm.id])
         .order('first_checked_at', { ascending: false }).limit(5).throwOnError()
       if (active !== account) return
       account.status.textContent = count ? count + (count === 1 ? ' dictation attempt saved.' : ' dictation attempts saved.') : 'Your first checked dictation will appear here.'
       account.list.replaceChildren(...data.map(row => {
         const item = document.createElement('li')
         const when = new Date(row.first_checked_at).toLocaleDateString()
-        const firstPass = row.first_pitch === row.measure_count && row.first_rhythm === row.measure_count
-        const outcome = firstPass ? 'Correct on first check' : row.completed ? 'Corrected after feedback' : 'Needs practice'
-        item.textContent = when + ' · ' + outcome + ' · First check: pitch ' + row.first_pitch + '/' + row.measure_count + ' measures, rhythm ' + row.first_rhythm + '/' + row.measure_count + '.'
+        item.textContent = when + ' · ' + describeAttempt(row)
         return item
       }))
     } while (account.again)

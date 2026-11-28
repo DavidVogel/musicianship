@@ -1,6 +1,7 @@
+import { unitOne } from './skills.js'
 import { currentLearner, saveResult, startAccount } from './account.js'
 import { firstResult } from './progress.js'
-import { answerPlayback, beatCount, entrySpace, drawPhrase, durations, grade, measureFeedback, measures, mergeAdjacentNotes, phrases, pitches, splitHeldNote } from './music.js'
+import { answerPlayback, beatCount, entrySpace, drawPhrase, drawRhythm, durations, grade, measureMatches, measureFeedback, measures, mergeAdjacentNotes, phrases, pitches, splitHeldNote } from './music.js'
 import { displayStaff, durationIcon } from './staff.js'
 import { auditionPitch, play, prepareAudio, stopAudio, stopAudition } from './audio.js'
 
@@ -8,17 +9,25 @@ const stages = document.querySelector('#stages')
 const exercise = document.querySelector('#exercise')
 const audioStatus = document.querySelector('#audio-status')
 const example = phrases[0]
-const used = new Set([example])
-let target = drawPhrase(used, example)
+const usedMelodies = new Set([example])
+const usedRhythms = new Set()
+
+function practiceDraft(target) {
+  // Keep entry order separately so undo works for notes inserted mid-measure.
+  return { target, answer: [], entryOrder: [], duration: 1, savedAttempt: null, hasCheckedAnswer: false }
+}
+
+function freshDrafts() {
+  return {
+    dictate: practiceDraft(drawPhrase(usedMelodies, example)),
+    rhythm: practiceDraft(drawRhythm(usedRhythms))
+  }
+}
+
+let drafts = freshDrafts()
 let stage = 'sing'
-let answer = []
-// Undo follows the order of entry even when a note is inserted mid-measure.
-const entryOrder = []
-let insertBefore = null
 let selected = null
-let duration = 1
-let savedAttempt = null
-let hasCheckedAnswer = false
+let insertBefore = null
 let playing = ''
 let playbackId = 0
 
@@ -36,7 +45,7 @@ function closeAudio() {
   audioStatus.textContent = ''
 }
 function renderStages() {
-  stages.innerHTML = [['sing', '1. Sight singing'], ['dictate', '2. Dictation']].map(([id, title]) =>
+  stages.innerHTML = [['sing', unitOne.singing.title], ['dictate', unitOne.melody.title], ['rhythm', unitOne.rhythm.title]].map(([id, title]) =>
     button(id, title, `class="stage" ${id === stage ? 'aria-current="step"' : ''}`)
   ).join('')
 }
@@ -58,22 +67,22 @@ function prepareDragAudio() {
 
 // A merge temporarily replaces both original note objects. Their earlier entries
 // become available to undo again when the original notes are restored.
-function latestEntry() {
+function latestEntry(answer, entryOrder) {
   return entryOrder.findLast(entry => answer.includes(entry.note))
 }
 
-function hasRoomToUnmerge(entry) {
+function hasRoomToUnmerge(answer, entry) {
   return !entry?.mergedFrom || beatCount(entry.mergedFrom) <= entrySpace(answer, entry.note).room
 }
 
-function removeNote(note) {
+function removeNote(answer, entryOrder, note) {
   answer.splice(answer.indexOf(note), 1)
   entryOrder.splice(entryOrder.findIndex(entry => entry.note === note), 1)
 }
 
-function feedback(result) {
+function feedback(result, target, answer) {
   if (!result) return ''
-  const correct = result.filter(r => r.pitch && r.rhythm).length
+  const correct = result.filter(measureMatches).length
   const passed = correct === result.length
   const verdict = passed ? 'Correct. Both measures match.' : `Try again. ${correct} of ${result.length} measures correct.`
   const expected = measures(target)
@@ -82,34 +91,53 @@ function feedback(result) {
     const message = measureFeedback(expected[m], actual[m], r)
     return `<p><strong>Measure ${m + 1}.</strong> ${message}</p>`
   }).join('')
-  const missed = result.flatMap((r, m) => r.pitch && r.rhythm ? [] : [clip('bar-' + m, 'Replay measure ' + (m + 1))])
+  const missed = result.flatMap((r, m) => measureMatches(r) ? [] : [clip('bar-' + m, 'Replay measure ' + (m + 1))])
   return `<div class="feedback ${passed ? 'correct' : 'retry'}" tabindex="-1" id="feedback">
     <h3>${verdict}</h3>${passed ? '' : '<p>Feedback updates as you edit.</p>'}${lines}<div class="row">${missed.join('')}</div></div>`
 }
+function entryInstructions(rhythmOnly, room, measure, hasNeighbor) {
+  if (selected) {
+    const edit = rhythmOnly ? 'Choose a duration to change this note.'
+      : 'Choose a duration, drag the note to a new pitch, or use the pitch buttons.'
+    const split = selected.beats > 1 ? ' Choose a beat number above the staff to split this note.' : ''
+    const merge = hasNeighbor ? ' Choose Merge beneath a neighbor to join the two notes.' : ''
+    return `${edit} This note can use up to ${room} ${room === 1 ? 'beat' : 'beats'} in its measure.${split}${merge}`
+  }
+  if (insertBefore) {
+    const choice = rhythmOnly ? 'a duration' : 'a pitch on the staff or below'
+    return `Choose ${choice} to insert a note at the highlighted gap in measure ${measure + 1}.`
+  }
+  if (rhythmOnly) return 'Listen after the three-beat count-in. Each note is middle C. Enter one duration for each note you hear, then select any note to edit it.'
+  return 'Choose a duration and click the staff to enter a pitch. Use + between notes to insert where a beat is free. Drag a note to change its pitch, or select a note to split or merge it.'
+}
+
 function render(focus) {
   const active = focus ?? document.activeElement?.dataset.action
   renderStages()
   const sing = stage === 'sing'
+  const rhythmOnly = stage === 'rhythm'
+  const draft = rhythmOnly ? drafts.rhythm : drafts.dictate
+  const { answer, entryOrder, target, hasCheckedAnswer } = draft
   const total = beatCount(answer)
   const { measure, room } = entrySpace(answer, selected, insertBefore)
-  if (!selected && room && duration > room) duration = 1
-  const shownDuration = selected?.beats ?? duration
-  const result = !sing && hasCheckedAnswer ? grade(target, answer) : null
+  if (!selected && room && draft.duration > room) draft.duration = 1
+  const shownDuration = selected?.beats ?? draft.duration
+  const result = !sing && hasCheckedAnswer ? grade(target, answer, { assessPitch: !rhythmOnly }) : null
   const learner = currentLearner()
   if (learner && result) {
-    if (!savedAttempt) {
-      savedAttempt = firstResult(learner, target, result)
-      saveResult(savedAttempt)
-    } else if (!savedAttempt.finished && result.every(bar => bar.pitch && bar.rhythm)) {
-      savedAttempt = { ...savedAttempt, finished: true }
-      saveResult(savedAttempt)
+    if (!draft.savedAttempt) {
+      draft.savedAttempt = firstResult(learner, target, result, rhythmOnly ? unitOne.rhythm : unitOne.melody)
+      saveResult(draft.savedAttempt)
+    } else if (!draft.savedAttempt.finished && result.every(measureMatches)) {
+      draft.savedAttempt = { ...draft.savedAttempt, finished: true }
+      saveResult(draft.savedAttempt)
     }
   }
-  const lastEntry = latestEntry()
-  const canUndo = lastEntry && hasRoomToUnmerge(lastEntry)
+  const lastEntry = latestEntry(answer, entryOrder)
+  const canUndo = lastEntry && hasRoomToUnmerge(answer, lastEntry)
   const hasNeighbor = selected && measures(answer)[measure].length > 1
   const canRejoin = lastEntry?.splitFrom && answer.includes(lastEntry.splitFrom)
-  const complete = result?.every(r => r.pitch && r.rhythm)
+  const complete = result?.every(measureMatches)
   exercise.innerHTML = sing ? `
     <h2 id="exercise-title" tabindex="-1">Sing from the staff</h2>
     <p class="instruction">Play the starting pitch, then sing both measures on a syllable of your choice. Play the melody afterward to compare.</p>
@@ -118,29 +146,26 @@ function render(focus) {
     <p class="hint"><strong>Listen for the skip.</strong> The second measure begins a third above the previous note. Can you hear that distance before you sing it?</p>
     <div class="footer">${button('dictate', 'Continue to dictation →', 'class="btn primary"')}</div>
     ` : `
-    <h2 id="exercise-title" tabindex="-1">Write what you hear</h2>
-    <p class="instruction">${selected
-      ? `Choose a duration, drag the note to a new pitch, or use the pitch buttons. This note can use up to ${room} ${room === 1 ? 'beat' : 'beats'} in its measure. ${selected.beats > 1 ? 'To split this note, choose the beat number above the staff where the second note should start.' : ''} ${hasNeighbor ? 'Choose Merge beneath a neighboring note to hold the earlier pitch across both.' : ''}`
-      : insertBefore ? `Choose a pitch on the staff or below to insert a note at the highlighted gap in measure ${measure + 1}.`
-      : 'Choose a duration and click the staff to enter a pitch. Use + between notes to insert where a beat is free. Drag a note to change its pitch, or select a note to split or merge it.'}</p>
-    <div class="row" style="margin-top:16px">${clip('tonic', 'Tonic (C)')}${clip('target', 'Play dictation')}</div>
+    <h2 id="exercise-title" tabindex="-1">${rhythmOnly ? 'Write the rhythm' : 'Write what you hear'}</h2>
+    <p class="instruction">${entryInstructions(rhythmOnly, room, measure, hasNeighbor)}</p>
+    <div class="row" style="margin-top:16px">${rhythmOnly ? '' : clip('tonic', 'Tonic (C)')}${clip('target', rhythmOnly ? 'Play rhythm' : 'Play dictation')}</div>
     <div class="score"><div class="stave"></div></div>
     ${insertBefore ? button('cancel-insert', 'Cancel insertion', 'class="btn"') : ''}
     ${selected ? `<div class="edit-note"><strong>Editing ${pitches[selected.pitch]}4 in measure ${measure + 1}</strong>
       ${button('done', 'Done editing', 'class="btn"')} ${button('remove', 'Remove note', 'class="btn"')}</div>` : ''}
-    <div class="entry"><div><span class="field-label" id="length-label">Duration</span><div class="row" role="group" aria-labelledby="length-label">
-      ${durations.map((d, i) => button('length-' + (i + 1), durationIcon(i + 1), `class="choice" aria-label="${d} note" title="${d} note" aria-pressed="${shownDuration === i + 1}" ${i + 1 > room ? 'disabled' : ''}`)).join('')}</div></div>
-    <div><span class="field-label" id="pitch-label">${selected ? 'Change pitch' : 'Add pitch'}</span><div class="row" role="group" aria-labelledby="pitch-label">
-      ${pitches.map((p, i) => button('pitch-' + i, p, `class="note" aria-label="${selected ? 'Set pitch to' : 'Add'} ${p}4" ${selected ? `aria-pressed="${selected.pitch === i}"` : ''} ${!room ? 'disabled' : ''}`)).join('')}</div></div></div>
+    <div class="entry"><div><span class="field-label" id="length-label">${rhythmOnly && !selected ? 'Add a note' : 'Duration'}</span><div class="row" role="group" aria-labelledby="length-label">
+      ${durations.map((d, i) => button('length-' + (i + 1), durationIcon(i + 1), `class="choice" aria-label="${d} note" title="${d} note" ${!rhythmOnly || selected ? `aria-pressed="${shownDuration === i + 1}"` : ''} ${i + 1 > room ? 'disabled' : ''}`)).join('')}</div></div>
+    ${rhythmOnly ? '' : `<div><span class="field-label" id="pitch-label">${selected ? 'Change pitch' : 'Add pitch'}</span><div class="row" role="group" aria-labelledby="pitch-label">
+      ${pitches.map((p, i) => button('pitch-' + i, p, `class="note" aria-label="${selected ? 'Set pitch to' : 'Add'} ${p}4" ${selected ? `aria-pressed="${selected.pitch === i}"` : ''} ${!room ? 'disabled' : ''}`)).join('')}</div></div>`}</div>
     <div class="row" style="margin-top:16px">${button('undo', lastEntry?.mergedFrom ? 'Undo merge' : canRejoin ? 'Undo split' : 'Undo last note', `class="btn" ${canUndo ? '' : 'disabled'}`)}
       ${answer.length ? clip('mine', 'Hear my answer') : ''}<span class="progress">${total} of 6 beats entered</span></div>
     ${lastEntry && !canUndo ? '<p>Free a beat in this measure to restore the original notes.</p>' : ''}
-    ${feedback(result)}
-    ${complete ? `<div class="footer">${button('next', 'Practice another melody →', 'class="btn primary"')}</div>`
+    ${feedback(result, target, answer)}
+    ${complete ? `<div class="footer">${button('next', rhythmOnly ? 'Practice another rhythm →' : 'Practice another melody →', 'class="btn primary"')}</div>`
       : !hasCheckedAnswer ? `<div class="footer">${button('check', 'Check my answer', `class="btn primary" ${total === 6 ? '' : 'disabled'}`)}</div>` : ''}`
   const staffEntry = !sing ? {
     measure, selected, insertBefore, beats: shownDuration, grading: result,
-    onPitch: pitch => act('pitch-' + pitch, ''),
+    onPitch: rhythmOnly ? null : pitch => act('pitch-' + pitch, ''),
     onDragStart: prepareDragAudio,
     onAudition: pitch => { void auditionPitch(pitch).catch(audioError) },
     onDragCancel: stopAudition,
@@ -155,26 +180,18 @@ function render(focus) {
   if (active) {
     const el = document.querySelector(`[data-action="${active}"]:not(:disabled)`)
     if (el) el.focus({ preventScroll: true })
-    else if (active.startsWith('pitch-')) exercise.querySelector('[data-action=next], [data-action=check], #feedback')?.focus({ preventScroll: true })
+    else if (rhythmOnly && room && active.startsWith('length-')) exercise.querySelector('[data-action=length-1]').focus({ preventScroll: true })
+    else if (active.startsWith('pitch-') || active.startsWith('length-')) exercise.querySelector('[data-action=next], [data-action=check], #feedback')?.focus({ preventScroll: true })
   }
 }
 function getClip(action) {
   if (action === 'start') return [example[0]]
   if (action === 'model') return example
   if (action === 'tonic') return [{ pitch: 0, beats: 1 }]
+  const { target, answer } = drafts[stage] ?? drafts.dictate
   if (action === 'target') return target
   if (action === 'mine') return answerPlayback(answer)
   if (action.startsWith('bar-')) return measures(target)[Number(action.slice(4))]
-}
-function newAttempt() {
-  target = drawPhrase(used, target)
-  selected = null
-  insertBefore = null
-  entryOrder.length = 0
-  answer = []
-  hasCheckedAnswer = false
-  duration = 1
-  savedAttempt = null
 }
 async function act(action, focus = action) {
   const sameClip = playing === action
@@ -186,7 +203,8 @@ async function act(action, focus = action) {
     const token = playbackId
     render(action)
     try {
-      await play(notes, () => { if (token === playbackId) { playing = ''; render() } })
+      const countIn = stage === 'rhythm' && (action === 'target' || action.startsWith('bar-'))
+      await play(notes, () => { if (token === playbackId) { playing = ''; render() } }, countIn)
     } catch {
       if (token === playbackId) {
         closeAudio()
@@ -196,7 +214,7 @@ async function act(action, focus = action) {
     }
     return
   }
-  if (action === 'sing' || action === 'dictate') {
+  if (action === 'sing' || action === 'dictate' || action === 'rhythm') {
     selected = null
     insertBefore = null
     stage = action
@@ -204,8 +222,14 @@ async function act(action, focus = action) {
     document.querySelector('#exercise-title').focus()
     return
   }
+  const draft = drafts[stage]
+  if (!draft) return
+  const { answer, entryOrder, target } = draft
+  const rhythmOnly = stage === 'rhythm'
   if (action === 'next') {
-    newAttempt()
+    drafts[stage] = practiceDraft(rhythmOnly ? drawRhythm(usedRhythms, target) : drawPhrase(usedMelodies, target))
+    insertBefore = null
+    selected = null
     render('target')
     return
   }
@@ -241,41 +265,42 @@ async function act(action, focus = action) {
     selected = tail
     focus = 'select-' + answer.indexOf(tail)
   }
+  function addNote(pitch, beats) {
+    const note = { pitch, beats, measure }
+    const index = insertBefore ? answer.indexOf(insertBefore) : answer.length
+    answer.splice(index, 0, note)
+    entryOrder.push({ note })
+    insertBefore = null
+  }
   if (action.startsWith('length-')) {
     const beats = Number(action.slice(7))
     if (beats > room) return
     if (selected) selected.beats = beats
-    else duration = beats
+    else if (rhythmOnly) addNote(0, beats)
+    else draft.duration = beats
   }
-  if (action.startsWith('pitch-')) {
+  if (!rhythmOnly && action.startsWith('pitch-')) {
     const pitch = Number(action.slice(6))
-    if (selected) {
-      selected.pitch = pitch
-    } else if (duration <= room) {
-      const note = { pitch, beats: duration, measure }
-      const index = insertBefore ? answer.indexOf(insertBefore) : answer.length
-      answer.splice(index, 0, note)
-      entryOrder.push({ note })
-      insertBefore = null
-    }
+    if (selected) selected.pitch = pitch
+    else if (draft.duration <= room) addNote(pitch, draft.duration)
   }
   if (action === 'remove' && selected) {
-    removeNote(selected)
+    removeNote(answer, entryOrder, selected)
     selected = null
     focus = 'length-1'
   }
   if (action === 'undo') {
-    const entry = latestEntry()
-    if (!entry || !hasRoomToUnmerge(entry)) return
+    const entry = latestEntry(answer, entryOrder)
+    if (!entry || !hasRoomToUnmerge(answer, entry)) return
     const { note, splitFrom, mergedFrom } = entry
     const index = answer.indexOf(note)
     if (splitFrom && answer.includes(splitFrom)) splitFrom.beats += note.beats
-    removeNote(note)
+    removeNote(answer, entryOrder, note)
     if (mergedFrom) answer.splice(index, 0, ...mergedFrom)
     selected = null
     insertBefore = null
   }
-  if (action === 'check') { selected = null; hasCheckedAnswer = true }
+  if (action === 'check') { selected = null; draft.hasCheckedAnswer = true }
   render(focus)
   if (action === 'check') exercise.querySelector('#feedback').focus()
 }
@@ -297,7 +322,9 @@ await document.fonts.load('40px Bravura')
 render()
 await startAccount(() => {
   closeAudio()
-  newAttempt()
+  drafts = freshDrafts()
+  selected = null
+  insertBefore = null
   stage = 'sing'
   render()
 })
