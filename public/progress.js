@@ -1,11 +1,22 @@
-import { unitOne } from './skills.js'
+import { singingAssessments, unitOne } from './skills.js'
 import { measureMatches } from './music.js'
+
+function phraseKey(target) {
+  return target.map(note => note.pitch + '/' + note.beats).join(' ')
+}
+
+export function singingResult(learner, target, assessment) {
+  return {
+    learner, attempt: crypto.randomUUID(), phrase: phraseKey(target),
+    checked_at: new Date().toISOString(), assessment
+  }
+}
 
 // A checked answer and its later correction share one attempt in the database.
 export function firstResult(learner, target, result, skill = unitOne.melody) {
   return {
     learner, attempt: crypto.randomUUID(), skill: skill.id,
-    phrase: target.map(note => note.pitch + '/' + note.beats).join(' '),
+    phrase: phraseKey(target),
     checked_at: new Date().toISOString(),
     pitch: skill.id === unitOne.rhythm.id ? null : result.filter(bar => bar.pitch).length,
     rhythm: result.filter(bar => bar.rhythm).length, bars: result.length,
@@ -14,6 +25,9 @@ export function firstResult(learner, target, result, skill = unitOne.melody) {
 }
 
 export function describeAttempt(row) {
+  if (row.skill_id === unitOne.singing.id) {
+    return `${unitOne.singing.title} · Self-assessed · ${singingAssessments[row.self_assessment]}`
+  }
   if (row.skill_id === unitOne.staff.id) {
     const placement = row.first_placement === null ? 'pending' : row.first_placement ? '1/1' : '0/1'
     return `${unitOne.staff.title} · Identification ${row.first_identification ? '1/1' : '0/1'} · Placement ${placement}`

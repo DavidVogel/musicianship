@@ -36,3 +36,9 @@ export const unitOne = {
     assessment: 'self-assessed', evidence: 'Student reports completion after comparing their performance.'
   }
 }
+
+export const singingAssessments = {
+  close: 'Matched closely',
+  partial: 'Partly matched',
+  practicing: 'Still practicing'
+}

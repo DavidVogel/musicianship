@@ -1,16 +1,15 @@
 import { newStaffRound, renderStaffReading, staffRecord } from './staff-reading.js'
-import { unitOne } from './skills.js'
+import { singingAssessments, unitOne } from './skills.js'
 import { currentLearner, saveResult, startAccount } from './account.js'
-import { firstResult } from './progress.js'
-import { answerPlayback, beatCount, entrySpace, drawPhrase, drawRhythm, durations, grade, measureMatches, measureFeedback, measures, mergeAdjacentNotes, phrases, pitches, rhythmFollowup, splitHeldNote } from './music.js'
+import { firstResult, singingResult } from './progress.js'
+import { answerPlayback, beatCount, entrySpace, drawPhrase, drawRhythm, durations, grade, measureMatches, measureFeedback, measures, mergeAdjacentNotes, pitches, skipHint, rhythmFollowup, splitHeldNote } from './music.js'
 import { displayStaff, durationIcon } from './staff.js'
 import { auditionPitch, play, prepareAudio, stopAudio, stopAudition } from './audio.js'
 
 const stages = document.querySelector('#stages')
 const exercise = document.querySelector('#exercise')
 const audioStatus = document.querySelector('#audio-status')
-const example = phrases[0]
-const usedMelodies = new Set([example])
+const usedMelodies = new Set()
 const usedRhythms = new Set()
 
 function practiceDraft(target) {
@@ -19,9 +18,11 @@ function practiceDraft(target) {
 }
 
 function freshDrafts() {
+  const target = drawPhrase(usedMelodies)
   return {
     staff: newStaffRound(),
-    dictate: practiceDraft(drawPhrase(usedMelodies, example)),
+    sing: { target, assessment: null },
+    dictate: practiceDraft(drawPhrase(usedMelodies, target)),
     rhythm: practiceDraft(drawRhythm(usedRhythms))
   }
 }
@@ -137,6 +138,27 @@ function followupPrompt(draft) {
     ${button('followup', 'Practice this rhythm', 'class="btn"')}</div>`
 }
 
+function renderSinging(focus) {
+  const { target, assessment } = drafts.sing
+  exercise.innerHTML = `
+    <h2 id="exercise-title" tabindex="-1">Sing from the staff</h2>
+    <p class="instruction">Play the starting pitch, then sing both measures on a syllable of your choice. Play the reference melody to compare.</p>
+    <div class="score"><div class="stave"></div></div>
+    <div class="row">${clip('start', 'Starting pitch')}${clip('model', 'Reference melody')}</div>
+    <p class="hint"><strong>Listen for the skip.</strong> ${skipHint(target)}</p>
+    ${assessment ? `<p id="singing-response" tabindex="-1"><strong>Self-assessed</strong> · ${singingAssessments[assessment]}</p>`
+      : `<p id="singing-question">How closely did your singing match the reference?</p>
+        <div class="row" role="group" aria-labelledby="singing-question">
+          ${Object.entries(singingAssessments).map(([value, label]) => button('assess-' + value, label, 'class="btn"')).join('')}
+        </div>`}
+    <div class="footer row">
+      ${assessment ? button('next-singing', 'Sing another phrase →', 'class="btn primary"') : ''}
+      ${button('dictate', 'Continue to dictation →', 'class="btn"')}
+    </div>`
+  displayStaff(exercise.querySelector('.stave'), target)
+  if (focus) exercise.querySelector(`[data-action="${focus}"]`)?.focus({ preventScroll: true })
+}
+
 function render(focus) {
   const active = focus ?? document.activeElement?.dataset.action
   renderStages()
@@ -150,15 +172,18 @@ function render(focus) {
     })
     return
   }
-  const sing = stage === 'sing'
+  if (stage === 'sing') {
+    renderSinging(active)
+    return
+  }
   const rhythmOnly = isRhythmStage()
-  const draft = currentDraft() ?? drafts.dictate
+  const draft = currentDraft()
   const { answer, entryOrder, target, hasCheckedAnswer } = draft
   const total = beatCount(answer)
   const { measure, room } = entrySpace(answer, selected, insertBefore)
   if (!selected && room && draft.duration > room) draft.duration = 1
   const shownDuration = selected?.beats ?? draft.duration
-  const result = !sing && hasCheckedAnswer ? grade(target, answer, { assessPitch: !rhythmOnly }) : null
+  const result = hasCheckedAnswer ? grade(target, answer, { assessPitch: !rhythmOnly }) : null
   if (result && draft.savedAttempt && !draft.savedAttempt.finished && result.every(measureMatches)) {
     draft.savedAttempt = { ...draft.savedAttempt, finished: true }
     saveResult(draft.savedAttempt)
@@ -170,14 +195,7 @@ function render(focus) {
   const complete = result?.every(measureMatches)
   const titles = { dictate: 'Write what you hear', rhythm: 'Write the rhythm', followup: 'Practice the rhythm from your melody' }
   const nextLabels = { dictate: 'Practice another melody', rhythm: 'Practice another rhythm', followup: 'Try a fresh melody' }
-  exercise.innerHTML = sing ? `
-    <h2 id="exercise-title" tabindex="-1">Sing from the staff</h2>
-    <p class="instruction">Play the starting pitch, then sing both measures on a syllable of your choice. Play the melody afterward to compare.</p>
-    <div class="score"><div class="stave"></div></div>
-    <div class="row">${clip('start', 'Starting pitch')}${clip('model', 'Compare melody')}</div>
-    <p class="hint"><strong>Listen for the skip.</strong> The second measure begins a third above the previous note. Can you hear that distance before you sing it?</p>
-    <div class="footer">${button('dictate', 'Continue to dictation →', 'class="btn primary"')}</div>
-    ` : `
+  exercise.innerHTML = `
     <h2 id="exercise-title" tabindex="-1">${titles[stage]}</h2>
     <p class="instruction">${entryInstructions(rhythmOnly, room, measure, hasNeighbor)}</p>
     <div class="row" style="margin-top:16px">${rhythmOnly ? '' : clip('tonic', 'Tonic (C)')}${clip('target', rhythmOnly ? 'Play rhythm' : 'Play dictation')}</div>
@@ -197,7 +215,7 @@ function render(focus) {
     ${stage === 'followup' ? button('dictate', 'Back to original melody', 'class="btn"') : ''}
     ${complete ? `<div class="footer">${button('next', nextLabels[stage] + ' →', 'class="btn primary"')}</div>`
       : !hasCheckedAnswer ? `<div class="footer">${button('check', 'Check my answer', `class="btn primary" ${total === 6 ? '' : 'disabled'}`)}</div>` : ''}`
-  const staffEntry = !sing ? {
+  const staffEntry = {
     measure, selected, insertBefore, beats: shownDuration, grading: result,
     onPitch: rhythmOnly ? null : pitch => act('pitch-' + pitch, ''),
     onDragStart: prepareDragAudio,
@@ -209,8 +227,8 @@ function render(focus) {
       note.pitch = pitch
       render('select-' + answer.indexOf(note))
     }
-  } : undefined
-  displayStaff(exercise.querySelector('.stave'), sing ? example : answer, staffEntry)
+  }
+  displayStaff(exercise.querySelector('.stave'), answer, staffEntry)
   if (active) {
     const el = document.querySelector(`[data-action="${active}"]:not(:disabled)`)
     if (el) el.focus({ preventScroll: true })
@@ -219,10 +237,10 @@ function render(focus) {
   }
 }
 function getClip(action) {
-  if (action === 'start') return [example[0]]
-  if (action === 'model') return example
+  if (action === 'start') return [drafts.sing.target[0]]
+  if (action === 'model') return drafts.sing.target
   if (action === 'tonic') return [{ pitch: 0, beats: 1 }]
-  const { target, answer } = currentDraft() ?? drafts.dictate
+  const { target, answer } = currentDraft()
   if (action === 'target') return target
   if (action === 'mine') return answerPlayback(answer)
   if (action.startsWith('bar-')) return measures(target)[Number(action.slice(4))]
@@ -258,16 +276,31 @@ async function act(action, focus = action) {
   }
   const draft = currentDraft()
   if (!draft) return
+  if (stage === 'sing') {
+    if (action === 'next-singing' && draft.assessment) {
+      drafts.sing = { target: drawPhrase(usedMelodies, draft.target, [], drafts.dictate.target), assessment: null }
+      showStage('sing')
+    } else if (action.startsWith('assess-') && !draft.assessment) {
+      const response = action.slice(7)
+      if (!Object.hasOwn(singingAssessments, response)) return
+      draft.assessment = response
+      const learner = currentLearner()
+      if (learner) saveResult(singingResult(learner, draft.target, response))
+      render()
+      exercise.querySelector('#singing-response').focus()
+    }
+    return
+  }
   const { answer, entryOrder, target } = draft
   const rhythmOnly = isRhythmStage()
   if (action === 'next' && stage === 'followup') {
-    const next = drawPhrase(usedMelodies, drafts.dictate.target, draft.missedBars)
+    const next = drawPhrase(usedMelodies, drafts.dictate.target, draft.missedBars, drafts.sing.target)
     drafts.dictate = practiceDraft(next)
     showStage('dictate')
     return
   }
   if (action === 'next') {
-    drafts[stage] = practiceDraft(rhythmOnly ? drawRhythm(usedRhythms, target) : drawPhrase(usedMelodies, target))
+    drafts[stage] = practiceDraft(rhythmOnly ? drawRhythm(usedRhythms, target) : drawPhrase(usedMelodies, target, [], drafts.sing.target))
     insertBefore = null
     selected = null
     render('target')
