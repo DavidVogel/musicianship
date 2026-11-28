@@ -16,14 +16,15 @@ nav{display:flex;gap:25px;border-bottom:1px solid #bbc7b7;margin-bottom:22px}.st
 .edit-note{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .edit-note strong{margin-right:auto}
 .stave:has(.note-target){touch-action:pinch-zoom}
-.note-target{cursor:grab;user-select:none}
+.note-target{cursor:pointer;user-select:none}
+.pitch-editable .note-target{cursor:grab}
 .note-target:hover,.note-target:focus-visible{fill:var(--green);fill-opacity:.12}
 .note-target[aria-pressed=true]{fill:var(--green);fill-opacity:.16}
 .note-target:focus-visible{outline:2px solid var(--green)}
 .note[aria-pressed=true]{border-color:var(--green);background:#e5efdf}
 .drag-preview{fill:var(--green);stroke:none}
 .dragging .entry-guide,.dragging .entry-preview{visibility:hidden}
-.dragging .note-target{fill:none;outline:none;cursor:grabbing}
+.pitch-editable.dragging .note-target{fill:none;outline:none;cursor:grabbing}
 
 .feedback h3{font-size:1.08rem;line-height:1.4;margin:0 0 8px}
 .feedback.retry{border-color:#a33f2d;background:#fff0e9;color:#592e25}

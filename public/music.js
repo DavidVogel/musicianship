@@ -73,7 +73,7 @@ export function answerPlayback(answer) {
   return [...first, ...second]
 }
 
-function noteIssues(expected, actual) {
+function noteIssues(expected, actual, assessPitch) {
   // With a missing or extra attack, ordinal positions no longer line up.
   // Compare shared beat positions so later correct notes keep their normal ink.
   const starts = new Map()
@@ -89,30 +89,35 @@ function noteIssues(expected, actual) {
     const note = expected.length === actual.length ? expected[i] : starts.get(onset)
     if (!note) return `an extra note on beat ${onset + 1}`
     const issues = []
-    if (entered.pitch !== note.pitch) issues.push(entered.pitch < note.pitch ? 'too low' : 'too high')
+    if (assessPitch && entered.pitch !== note.pitch) issues.push(entered.pitch < note.pitch ? 'too low' : 'too high')
     if (entered.beats !== note.beats) issues.push(entered.beats < note.beats ? 'too short' : 'too long')
     return issues.join(' and ')
   })
 }
 
-export function grade(target, answer) {
+export function grade(target, answer, { assessPitch = true } = {}) {
   const submitted = measures(answer)
   return measures(target).map((bar, index) => {
     const actual = submitted[index]
     const matches = key => bar.length === actual.length && bar.every((n, i) => n[key] === actual[i][key])
     return {
-      rhythm: matches('beats'), pitch: matches('pitch'), count: bar.length === actual.length,
-      noteIssues: noteIssues(bar, actual)
+      rhythm: matches('beats'), pitch: assessPitch ? matches('pitch') : null, count: bar.length === actual.length,
+      noteIssues: noteIssues(bar, actual, assessPitch)
     }
   })
 }
 
+export function measureMatches({ rhythm, pitch }) {
+  return rhythm && pitch !== false
+}
+
 export function measureFeedback(expected, actual, { count, rhythm, pitch, noteIssues }) {
+  if (rhythm && pitch === null) return 'The rhythm matches.'
   if (rhythm && pitch) return 'Pitch and rhythm match.'
   const details = []
   if (!count) {
     const noteCount = notes => notes.length + (notes.length === 1 ? ' note' : ' notes')
-    details.push(`You entered ${noteCount(actual)}. The melody has ${noteCount(expected)}.`)
+    details.push(`You entered ${noteCount(actual)}. The ${pitch === null ? 'pattern' : 'melody'} has ${noteCount(expected)}.`)
   }
   if (pitch) details.push('The pitches match.')
   if (rhythm) details.push('The rhythm matches.')
@@ -130,6 +135,20 @@ export function drawPhrase(used, previous) {
     used.clear()
     pool = phrases.filter(p => !sameContour(p))
   }
+  const next = pool[Math.floor(Math.random() * pool.length)]
+  used.add(next)
+  return next
+}
+
+// Every way to divide three beats into quarter, half or dotted-half notes.
+const rhythmBars = [[1, 1, 1], [1, 2], [2, 1], [3]]
+const rhythms = rhythmBars.flatMap(first => rhythmBars.map(second =>
+  [...first, ...second].map(beats => ({ pitch: 0, beats }))
+))
+
+export function drawRhythm(used, previous) {
+  if (used.size === rhythms.length) used.clear()
+  const pool = rhythms.filter(pattern => !used.has(pattern) && pattern !== previous)
   const next = pool[Math.floor(Math.random() * pool.length)]
   used.add(next)
   return next

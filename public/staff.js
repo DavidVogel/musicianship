@@ -177,6 +177,7 @@ function drawStaff(container, notes, width, entry) {
   const svg = container.querySelector('svg')
   svg.setAttribute('role', entry ? 'group' : 'img')
   svg.setAttribute('aria-label', describeStaff(notes))
+  svg.classList.toggle('pitch-editable', Boolean(entry?.onPitch))
 
   const margin = 6
   // Reserve the clef and meter width before splitting the remaining music area.
@@ -265,10 +266,10 @@ function drawStaff(container, notes, width, entry) {
         fill="none" stroke="none" pointer-events="all">${issue ? `<title>This note is ${issue}.</title>` : ''}</rect>`)
     })
   })
-  if (nextX !== undefined) addPitchTargets(svg, first, start, width - margin, nextX, entry)
+  if (entry?.onPitch && nextX !== undefined) addPitchTargets(svg, first, start, width - margin, nextX, entry)
   // Note selection takes priority over the pitch strips underneath each note.
   svg.insertAdjacentHTML('beforeend', noteTargets.join(''))
-  if (positions.size) enableDragging(svg, first.getSpacingBetweenLines() / 2, positions, entry)
+  if (entry?.onPitch && positions.size) enableDragging(svg, first.getSpacingBetweenLines() / 2, positions, entry)
 }
 
 let observer

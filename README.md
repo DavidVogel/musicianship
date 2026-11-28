@@ -1,6 +1,6 @@
 # Musicianship
 
-A browser-based musicianship practice app for students preparing for college and students in aural skills courses. The first lesson pairs sight singing with two-measure melodic dictation in C major and 3/4.
+A browser-based musicianship practice app for students preparing for college and students in aural skills courses. Unit 1, **Pulse, pitch and short phrases**, includes sight singing, melodic dictation, and single-pitch rhythmic dictation. The [skill catalog](public/skills.js) defines all five objectives, including staff reading and functional keyboard practice.
 
 The [training system plan](docs/training-system-plan.md) outlines the proposed curriculum, progress tracking and student pilot.
 
@@ -8,7 +8,13 @@ The [training system plan](docs/training-system-plan.md) outlines the proposed c
 
 With Node.js 22+ installed, run `npm ci`, then `npm start` and open <http://127.0.0.1:4173>. Run `npm test` for the notation, phrase, and grading checks. The local server serves VexFlow with the bundled Bravura music font for both the staff and duration controls.
 
-## Try the lesson
+## Try rhythmic dictation
+
+Choose **Rhythmic dictation** and play the pattern. Three count-in clicks establish the pulse. Each tap on a duration adds a middle C to the two-measure answer. Select a note to change its length, split it, or merge it with a neighbor. Check the answer, replay a missed measure, and correct it before moving to a fresh rhythm.
+
+Guests can complete the whole exercise. Signed-in history shows how many measures matched on the first check and whether the student later corrected the pattern. Switching exercises keeps each draft in the tab. Before deploying this version to an existing project, apply the [rhythm evidence migration](supabase/migrations/202611280001_rhythm_evidence.sql) after the [initial migration](supabase/migrations/202611270001_practice_attempts.sql).
+
+## Try melodic dictation
 
 1. Play the starting pitch, sing the written phrase, and compare with the reference. Sight singing is self-assessed.
 2. Continue to dictation and play the new phrase. Select the quarter, half, or dotted-half note symbol and click or tap the staff at the desired pitch, from middle C to G. The shaded column marks the next beat. You can also enter pitches with the buttons.

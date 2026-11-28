@@ -1,12 +1,25 @@
+import { unitOne } from './skills.js'
+import { measureMatches } from './music.js'
+
 // A checked answer and its later correction share one attempt in the database.
-export function firstResult(learner, target, result) {
+export function firstResult(learner, target, result, skill = unitOne.melody) {
   return {
-    learner, attempt: crypto.randomUUID(), skill: 'dictation.steps-skips.v1',
+    learner, attempt: crypto.randomUUID(), skill: skill.id,
     phrase: target.map(note => note.pitch + '/' + note.beats).join(' '),
-    checked_at: new Date().toISOString(), pitch: result.filter(bar => bar.pitch).length,
+    checked_at: new Date().toISOString(),
+    pitch: skill.id === unitOne.rhythm.id ? null : result.filter(bar => bar.pitch).length,
     rhythm: result.filter(bar => bar.rhythm).length, bars: result.length,
-    finished: result.every(bar => bar.pitch && bar.rhythm)
+    finished: result.every(measureMatches)
   }
+}
+
+export function describeAttempt(row) {
+  const rhythmOnly = row.skill_id === unitOne.rhythm.id
+  const skill = rhythmOnly ? unitOne.rhythm : unitOne.melody
+  const firstPass = row.first_rhythm === row.measure_count && (rhythmOnly || row.first_pitch === row.measure_count)
+  const outcome = firstPass ? 'Correct on first check' : row.completed ? 'Corrected after feedback' : 'Needs practice'
+  const pitch = rhythmOnly ? '' : `pitch ${row.first_pitch}/${row.measure_count} measures, `
+  return `${skill.title} · ${outcome} · First check: ${pitch}rhythm ${row.first_rhythm}/${row.measure_count} measures.`
 }
 
 // Keep unacknowledged writes through reloads. Separate keys let tabs flush safely.

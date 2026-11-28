@@ -13,11 +13,11 @@ export async function prepareAudio() {
   if (context.state !== 'running') await context.resume()
 }
 
-function soundNote(pitch, at, end) {
+function soundTone(frequency, at, end) {
   const oscillator = context.createOscillator()
   const gain = context.createGain()
   oscillator.type = 'triangle'
-  oscillator.frequency.value = 440 * 2 ** ((midi[pitch] - 69) / 12)
+  oscillator.frequency.value = frequency
   gain.gain.setValueAtTime(0.0001, at)
   gain.gain.exponentialRampToValueAtTime(0.19, at + 0.018)
   gain.gain.exponentialRampToValueAtTime(0.09, end - 0.06)
@@ -31,6 +31,10 @@ function soundNote(pitch, at, end) {
   oscillator.start(at)
   oscillator.stop(end + 0.01)
   return { oscillator, gain }
+}
+
+function soundNote(pitch, at, end) {
+  return soundTone(440 * 2 ** ((midi[pitch] - 69) / 12), at, end)
 }
 
 export function stopAudition() {
@@ -65,7 +69,7 @@ export function stopAudio() {
   voices = []
 }
 
-export async function play(notes, onEnd) {
+export async function play(notes, onEnd, countIn = false) {
   stopAudio()
   const token = request
   await prepareAudio()
@@ -73,6 +77,13 @@ export async function play(notes, onEnd) {
   const start = context.currentTime + 0.04
   const beat = 60 / 84
   let offset = 0
+  if (countIn) {
+    for (let i = 0; i < 3; i++) {
+      const at = start + i * beat
+      voices.push(soundTone(i === 0 ? 1000 : 750, at, at + 0.09).oscillator)
+    }
+    offset = 3 * beat
+  }
   for (const { pitch, beats } of notes) {
     const at = start + offset
     offset += beats * beat
