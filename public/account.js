@@ -1,7 +1,6 @@
 import { pendingWrites } from './progress.js'
 
 const panel = document.querySelector('#account')
-const lesson = document.querySelector('#lesson')
 const names = { google: 'Google', github: 'GitHub', apple: 'Apple', facebook: 'Facebook' }
 let active = null
 
@@ -69,8 +68,16 @@ export async function startAccount(resetLesson) {
     const config = await response.json()
     if (!config) {
       panel.textContent = 'Local preview · Practice history is off.'
-      lesson.hidden = false
       return
+    }
+    if (!window.supabase) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = 'vendor/supabase.js'
+        script.onload = resolve
+        script.onerror = reject
+        document.head.append(script)
+      })
     }
     const client = window.supabase.createClient(config.url, config.key, { auth: { flowType: 'pkce' } })
     const callback = new URL(location.href)
@@ -79,17 +86,17 @@ export async function startAccount(resetLesson) {
     client.auth.onAuthStateChange((_event, session) => {
       const user = session?.user
       if (initialized && user?.id === active?.id) return
+      const changedLearner = user?.id !== active?.id
       initialized = true
       active = null
-      lesson.hidden = !user
-      resetLesson()
+      if (changedLearner) resetLesson()
       const status = document.createElement('p')
       status.setAttribute('role', 'status')
       const controls = document.createElement('div')
       controls.className = 'row'
       panel.replaceChildren(status, controls)
       if (!user) {
-        status.textContent = returning && !panel.dataset.signedIn ? 'Sign-in did not finish. Choose a provider to try again.' : 'Sign in to keep your practice history across devices.'
+        status.textContent = returning && !panel.dataset.signedIn ? 'Sign-in did not finish. Choose a provider to try again.' : 'Practicing as a guest. Sign in to save future results across devices.'
         for (const provider of config.providers) {
           controls.append(action('Continue with ' + names[provider], async () => {
             try {
@@ -125,6 +132,6 @@ export async function startAccount(resetLesson) {
     window.addEventListener('online', refresh)
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
   } catch {
-    panel.replaceChildren('Accounts could not load. ', action('Try again', () => location.reload()))
+    panel.replaceChildren('You can keep practicing. Sign-in is unavailable. ', action('Retry sign-in', () => void startAccount(resetLesson)))
   }
 }
