@@ -14,6 +14,10 @@ export function firstResult(learner, target, result, skill = unitOne.melody) {
 }
 
 export function describeAttempt(row) {
+  if (row.skill_id === unitOne.staff.id) {
+    const placement = row.first_placement === null ? 'pending' : row.first_placement ? '1/1' : '0/1'
+    return `${unitOne.staff.title} · Identification ${row.first_identification ? '1/1' : '0/1'} · Placement ${placement}`
+  }
   const rhythmOnly = row.skill_id === unitOne.rhythm.id
   const skill = rhythmOnly ? unitOne.rhythm : unitOne.melody
   const firstPass = row.first_rhythm === row.measure_count && (rhythmOnly || row.first_pitch === row.measure_count)
@@ -28,7 +32,7 @@ export function pendingWrites(storage, learner) {
   const memory = new Map()
   return {
     add(record) {
-      const key = prefix + record.attempt + (record.finished ? '.finished' : '.first')
+      const key = prefix + record.attempt + (record.finished || record.placed != null ? '.finished' : '.first')
       memory.set(key, record)
       try { storage().setItem(key, JSON.stringify(record)) } catch { /* Retry from memory. */ }
     },

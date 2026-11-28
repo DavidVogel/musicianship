@@ -41,9 +41,41 @@ do $$begin
   exception when check_violation then null;
   end;
 end$$;
+reset role;
+\ir ../../supabase/migrations/202611280002_staff_reading.sql
+set role authenticated;
+do $$
+declare
+  round_id uuid := gen_random_uuid();
+  offline_id uuid := gen_random_uuid();
+begin
+  perform public.record_staff_reading(auth.uid(),round_id,'C4 G4',now(),false,null);
+  if not exists(select from public.practice_attempts where attempt_id=round_id and first_identification=false
+      and first_placement is null and not completed) then raise exception 'missing partial round'; end if;
+  perform public.record_staff_reading(auth.uid(),round_id,'C4 G4',now(),true,true);
+  perform public.record_staff_reading(auth.uid(),round_id,'C4 G4',now(),true,false);
+  perform public.record_staff_reading(auth.uid(),round_id,'C4 G4',now(),false,null);
+  if not exists(select from public.practice_attempts where attempt_id=round_id and first_identification=false
+      and first_placement=true and completed) then raise exception 'retry overwrote a first response'; end if;
+  perform public.record_staff_reading(auth.uid(),offline_id,'F4 D4',now(),true,false);
+  perform public.record_staff_reading(auth.uid(),offline_id,'F4 D4',now(),true,null);
+  if not exists(select from public.practice_attempts where attempt_id=offline_id and first_placement=false
+      and completed) then raise exception 'out-of-order write lost incorrect placement'; end if;
+  if (select count(*) from public.practice_attempts) <> 4 then raise exception 'unexpected mixed history'; end if;
+  begin
+    perform public.record_staff_reading(auth.uid(),gen_random_uuid(),'E4 C4',now(),null,true);
+    raise exception 'staff record without identification permitted';
+  exception when check_violation then null;
+  end;
+end$$;
 set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
 do $$begin
   if exists(select from public.practice_attempts) then raise exception 'other history visible'; end if;
+  begin
+    perform public.record_staff_reading('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'F4 C4',now(),true,null);
+    raise exception 'cross-account staff write permitted';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.record_attempt('00000000-0000-4000-a000-000000000001',auth.uid(),'dictation.steps-skips.v1','phrase',now(),2,2,2,true);
     raise exception 'cross-account write permitted';
@@ -53,6 +85,11 @@ end$$;
 reset role;
 set role anon;
 do $$begin
+  begin
+    perform public.record_staff_reading(gen_random_uuid(),gen_random_uuid(),'F4 C4',now(),true,null);
+    raise exception 'anonymous staff RPC permitted';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform 1 from public.practice_attempts;
     raise exception 'anonymous read permitted';

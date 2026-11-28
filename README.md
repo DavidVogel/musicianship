@@ -1,12 +1,18 @@
 # Musicianship
 
-A browser-based musicianship practice app for students preparing for college and students in aural skills courses. Unit 1, **Pulse, pitch and short phrases**, includes sight singing, melodic dictation, and single-pitch rhythmic dictation. The [skill catalog](public/skills.js) defines all five objectives, including staff reading and functional keyboard practice.
+A browser-based musicianship practice app for students preparing for college and students in aural skills courses. Unit 1, **Pulse, pitch and short phrases**, includes staff reading, sight singing, melodic dictation, and single-pitch rhythmic dictation. The [skill catalog](public/skills.js) defines all five objectives, including staff reading and functional keyboard practice.
 
 The [training system plan](docs/training-system-plan.md) outlines the proposed curriculum, progress tracking and student pilot.
 
 ## Run locally
 
 With Node.js 22+ installed, run `npm ci`, then `npm start` and open <http://127.0.0.1:4173>. Run `npm test` for the notation, phrase, and grading checks. The local server serves VexFlow with the bundled Bravura music font for both the staff and duration controls.
+
+## Try staff reading
+
+Choose **Read and place notes**. Name the displayed treble-clef note from C4 through G4, then continue to placement. Tap the staff or use the staff-position menu to place the requested note. You can move it until you select **Check placement**. Each round reports identification and placement separately, each out of one.
+
+Guests can practice immediately. Signed-in history saves identification as soon as you answer and shows placement as pending until you submit it. Both results belong to one round. Before publishing this version, apply the [staff-reading migration](supabase/migrations/202611280002_staff_reading.sql) after the existing dictation migrations.
 
 ## Try rhythmic dictation
 
