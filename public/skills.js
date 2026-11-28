@@ -29,15 +29,15 @@ export const unitOne = {
     assessment: 'scored', evidence: 'First-check measure counts for pitch and rhythm separately, and eventual completion.'
   },
   keyboard: {
-    id: 'keyboard.short-phrase.v1', title: 'Play a short phrase',
+    id: 'keyboard.short-phrase.v1', title: 'Functional keyboard',
     prerequisites: ['notation.treble-c4-g4.v1', 'Locate middle C on a keyboard'],
     constraints: 'A two-measure treble-clef phrase in the C major five-finger position.',
     response: 'Play the written phrase on a physical keyboard and compare with the reference.',
-    assessment: 'self-assessed', evidence: 'Student reports completion after comparing their performance.'
+    assessment: 'self-assessed', evidence: 'Student reports how closely their keyboard playing matched the reference.'
   }
 }
 
-export const singingAssessments = {
+export const selfAssessments = {
   close: 'Matched closely',
   partial: 'Partly matched',
   practicing: 'Still practicing'
