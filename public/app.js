@@ -1,3 +1,4 @@
+import { newStaffRound, renderStaffReading, staffRecord } from './staff-reading.js'
 import { unitOne } from './skills.js'
 import { currentLearner, saveResult, startAccount } from './account.js'
 import { firstResult } from './progress.js'
@@ -19,6 +20,7 @@ function practiceDraft(target) {
 
 function freshDrafts() {
   return {
+    staff: newStaffRound(),
     dictate: practiceDraft(drawPhrase(usedMelodies, example)),
     rhythm: practiceDraft(drawRhythm(usedRhythms))
   }
@@ -61,7 +63,7 @@ function closeAudio() {
 }
 function renderStages() {
   const tab = stage === 'followup' ? 'dictate' : stage
-  stages.innerHTML = [['sing', unitOne.singing.title], ['dictate', unitOne.melody.title], ['rhythm', unitOne.rhythm.title]].map(([id, title]) =>
+  stages.innerHTML = [['staff', unitOne.staff.title], ['sing', unitOne.singing.title], ['dictate', unitOne.melody.title], ['rhythm', unitOne.rhythm.title]].map(([id, title]) =>
     button(id, title, `class="stage" ${id === tab ? 'aria-current="step"' : ''}`)
   ).join('')
 }
@@ -138,6 +140,16 @@ function followupPrompt(draft) {
 function render(focus) {
   const active = focus ?? document.activeElement?.dataset.action
   renderStages()
+  if (stage === 'staff') {
+    renderStaffReading(exercise, drafts.staff, round => {
+      const learner = currentLearner()
+      if (learner) saveResult(staffRecord(round, learner))
+    }, () => {
+      drafts.staff = newStaffRound(drafts.staff)
+      showStage('staff')
+    })
+    return
+  }
   const sing = stage === 'sing'
   const rhythmOnly = isRhythmStage()
   const draft = currentDraft() ?? drafts.dictate
@@ -236,7 +248,7 @@ async function act(action, focus = action) {
     }
     return
   }
-  if (action === 'sing' || action === 'dictate' || action === 'rhythm') {
+  if (action === 'staff' || action === 'sing' || action === 'dictate' || action === 'rhythm') {
     showStage(action)
     return
   }

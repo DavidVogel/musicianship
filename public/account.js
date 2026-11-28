@@ -33,16 +33,17 @@ async function sync(account) {
     do {
       account.again = false
       for (const [key, record] of account.pending.list()) {
-        await account.client.rpc('record_attempt', record).throwOnError()
+        const rpc = 'identified' in record ? 'record_staff_reading' : 'record_attempt'
+        await account.client.rpc(rpc, record).throwOnError()
         account.pending.acknowledge(key)
         if (active !== account) return
       }
       const { data, count } = await account.client.from('practice_attempts')
-        .select('skill_id,first_checked_at,first_pitch,first_rhythm,measure_count,completed', { count: 'exact' })
-        .eq('user_id', account.id).in('skill_id', [unitOne.melody.id, unitOne.rhythm.id])
+        .select('skill_id,first_checked_at,first_pitch,first_rhythm,first_identification,first_placement,measure_count,completed', { count: 'exact' })
+        .eq('user_id', account.id).in('skill_id', [unitOne.melody.id, unitOne.rhythm.id, unitOne.staff.id])
         .order('first_checked_at', { ascending: false }).limit(5).throwOnError()
       if (active !== account) return
-      account.status.textContent = count ? count + (count === 1 ? ' dictation attempt saved.' : ' dictation attempts saved.') : 'Your first checked dictation will appear here.'
+      account.status.textContent = count ? count + (count === 1 ? ' practice attempt saved.' : ' practice attempts saved.') : 'Your first practice result will appear here.'
       account.list.replaceChildren(...data.map(row => {
         const item = document.createElement('li')
         const when = new Date(row.first_checked_at).toLocaleDateString()
@@ -112,7 +113,7 @@ export async function startAccount(resetLesson) {
       panel.prepend(heading)
       status.textContent = 'Loading practice history…'
       const list = document.createElement('ul')
-      list.setAttribute('aria-label', 'Recent dictation attempts')
+      list.setAttribute('aria-label', 'Recent practice attempts')
       panel.insertBefore(list, controls)
       const account = { client, id: user.id, status, list, pending: pendingWrites(() => window.localStorage, user.id) }
       active = account
