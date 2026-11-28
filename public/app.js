@@ -1,7 +1,7 @@
 import { newStaffRound, renderStaffReading, staffRecord } from './staff-reading.js'
-import { singingAssessments, unitOne } from './skills.js'
+import { selfAssessments, unitOne } from './skills.js'
 import { currentLearner, saveResult, startAccount } from './account.js'
-import { firstResult, singingResult } from './progress.js'
+import { firstResult, performanceResult } from './progress.js'
 import { answerPlayback, beatCount, entrySpace, drawPhrase, drawRhythm, durations, grade, measureMatches, measureFeedback, measures, mergeAdjacentNotes, pitches, skipHint, rhythmFollowup, splitHeldNote } from './music.js'
 import { displayStaff, durationIcon } from './staff.js'
 import { auditionPitch, play, prepareAudio, stopAudio, stopAudition } from './audio.js'
@@ -17,11 +17,15 @@ function practiceDraft(target) {
   return { target, answer: [], entryOrder: [], duration: 1, savedAttempt: null, hasCheckedAnswer: false }
 }
 
+function performanceDrafts(target) {
+  return { sing: { target, assessment: null }, keyboard: { target, assessment: null } }
+}
+
 function freshDrafts() {
   const target = drawPhrase(usedMelodies)
   return {
     staff: newStaffRound(),
-    sing: { target, assessment: null },
+    ...performanceDrafts(target),
     dictate: practiceDraft(drawPhrase(usedMelodies, target)),
     rhythm: practiceDraft(drawRhythm(usedRhythms))
   }
@@ -64,7 +68,7 @@ function closeAudio() {
 }
 function renderStages() {
   const tab = stage === 'followup' ? 'dictate' : stage
-  stages.innerHTML = [['staff', unitOne.staff.title], ['sing', unitOne.singing.title], ['dictate', unitOne.melody.title], ['rhythm', unitOne.rhythm.title]].map(([id, title]) =>
+  stages.innerHTML = [['staff', unitOne.staff.title], ['sing', unitOne.singing.title], ['keyboard', unitOne.keyboard.title], ['dictate', unitOne.melody.title], ['rhythm', unitOne.rhythm.title]].map(([id, title]) =>
     button(id, title, `class="stage" ${id === tab ? 'aria-current="step"' : ''}`)
   ).join('')
 }
@@ -138,21 +142,26 @@ function followupPrompt(draft) {
     ${button('followup', 'Practice this rhythm', 'class="btn"')}</div>`
 }
 
-function renderSinging(focus) {
-  const { target, assessment } = drafts.sing
+function renderPerformance(focus) {
+  const { target, assessment } = currentDraft()
+  const keyboard = stage === 'keyboard'
+  const instruction = keyboard
+    ? `Find middle C on your keyboard. Place your right thumb on C and your other fingers on D through G. Start on ${pitches[target[0].pitch]}4 and play both measures. Listen to the reference to compare pitches and note lengths.`
+    : 'Play the starting pitch, then sing both measures on a syllable of your choice. Play the reference melody to compare.'
   exercise.innerHTML = `
-    <h2 id="exercise-title" tabindex="-1">Sing from the staff</h2>
-    <p class="instruction">Play the starting pitch, then sing both measures on a syllable of your choice. Play the reference melody to compare.</p>
+    <h2 id="exercise-title" tabindex="-1">${keyboard ? 'Play the phrase on your keyboard' : 'Sing from the staff'}</h2>
+    <p class="instruction">${instruction}</p>
     <div class="score"><div class="stave"></div></div>
     <div class="row">${clip('start', 'Starting pitch')}${clip('model', 'Reference melody')}</div>
-    <p class="hint"><strong>Listen for the skip.</strong> ${skipHint(target)}</p>
-    ${assessment ? `<p id="singing-response" tabindex="-1"><strong>Self-assessed</strong> · ${singingAssessments[assessment]}</p>`
-      : `<p id="singing-question">How closely did your singing match the reference?</p>
-        <div class="row" role="group" aria-labelledby="singing-question">
-          ${Object.entries(singingAssessments).map(([value, label]) => button('assess-' + value, label, 'class="btn"')).join('')}
+    ${keyboard ? '' : `<p class="hint"><strong>Listen for the skip.</strong> ${skipHint(target)}</p>`}
+    ${assessment ? `<p id="performance-response" tabindex="-1"><strong>Self-assessed</strong> · ${selfAssessments[assessment]}</p>`
+      : `<p id="performance-question">How closely did your ${keyboard ? 'playing' : 'singing'} match the reference?</p>
+        <div class="row" role="group" aria-labelledby="performance-question">
+          ${Object.entries(selfAssessments).map(([value, label]) => button('assess-' + value, label, 'class="btn"')).join('')}
         </div>`}
     <div class="footer row">
-      ${assessment ? button('next-singing', 'Sing another phrase →', 'class="btn primary"') : ''}
+      ${keyboard ? button('sing', 'Return to sight singing', 'class="btn"') : button('keyboard', 'Play this phrase on your keyboard →', 'class="btn primary"')}
+      ${assessment ? button('next-singing', 'Sing another phrase →', 'class="btn"') : ''}
       ${button('dictate', 'Continue to dictation →', 'class="btn"')}
     </div>`
   displayStaff(exercise.querySelector('.stave'), target)
@@ -172,8 +181,8 @@ function render(focus) {
     })
     return
   }
-  if (stage === 'sing') {
-    renderSinging(active)
+  if (stage === 'sing' || stage === 'keyboard') {
+    renderPerformance(active)
     return
   }
   const rhythmOnly = isRhythmStage()
@@ -237,8 +246,8 @@ function render(focus) {
   }
 }
 function getClip(action) {
-  if (action === 'start') return [drafts.sing.target[0]]
-  if (action === 'model') return drafts.sing.target
+  if (action === 'start') return [currentDraft().target[0]]
+  if (action === 'model') return currentDraft().target
   if (action === 'tonic') return [{ pitch: 0, beats: 1 }]
   const { target, answer } = currentDraft()
   if (action === 'target') return target
@@ -266,7 +275,7 @@ async function act(action, focus = action) {
     }
     return
   }
-  if (action === 'staff' || action === 'sing' || action === 'dictate' || action === 'rhythm') {
+  if (action === 'staff' || action === 'sing' || action === 'keyboard' || action === 'dictate' || action === 'rhythm') {
     showStage(action)
     return
   }
@@ -276,18 +285,21 @@ async function act(action, focus = action) {
   }
   const draft = currentDraft()
   if (!draft) return
-  if (stage === 'sing') {
+  if (stage === 'sing' || stage === 'keyboard') {
     if (action === 'next-singing' && draft.assessment) {
-      drafts.sing = { target: drawPhrase(usedMelodies, draft.target, [], drafts.dictate.target), assessment: null }
+      Object.assign(drafts, performanceDrafts(drawPhrase(usedMelodies, draft.target, [], drafts.dictate.target)))
       showStage('sing')
     } else if (action.startsWith('assess-') && !draft.assessment) {
       const response = action.slice(7)
-      if (!Object.hasOwn(singingAssessments, response)) return
+      if (!Object.hasOwn(selfAssessments, response)) return
       draft.assessment = response
       const learner = currentLearner()
-      if (learner) saveResult(singingResult(learner, draft.target, response))
+      if (learner) {
+        const skill = stage === 'keyboard' ? unitOne.keyboard : unitOne.singing
+        saveResult(performanceResult(learner, draft.target, response, skill))
+      }
       render()
-      exercise.querySelector('#singing-response').focus()
+      exercise.querySelector('#performance-response').focus()
     }
     return
   }

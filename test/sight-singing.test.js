@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { drawPhrase, phrases, measures, pitches, skipHint } from '../public/music.js'
-import { singingResult, describeAttempt } from '../public/progress.js'
-import { singingAssessments, unitOne } from '../public/skills.js'
+import { performanceResult, describeAttempt } from '../public/progress.js'
+import { selfAssessments, unitOne } from '../public/skills.js'
 
 test('every singing hint locates and names a real skip, including across bar lines', () => {
   for (const phrase of phrases) {
@@ -37,8 +37,8 @@ test('a fresh phrase changes contour and keeps the active dictation hidden acros
 })
 
 test('singing records carry the phrase and student response; history identifies the assessment method', () => {
-  const records = Object.entries(singingAssessments).map(([assessment, label]) => {
-    const record = singingResult('learner', phrases[0], assessment)
+  const records = Object.entries(selfAssessments).map(([assessment, label]) => {
+    const record = performanceResult('learner', phrases[0], assessment, unitOne.singing)
     assert.equal(record.phrase, phrases[0].map(n => n.pitch + '/' + n.beats).join(' '))
     assert.equal(record.assessment, assessment)
     assert.equal(describeAttempt({ skill_id: unitOne.singing.id, self_assessment: assessment }),
@@ -46,4 +46,15 @@ test('singing records carry the phrase and student response; history identifies 
     return record
   })
   assert.equal(new Set(records.map(record => record.attempt)).size, records.length)
+})
+
+test('the same phrase has independent singing and keyboard self-assessments', () => {
+  const singing = performanceResult('student', phrases[0], 'close', unitOne.singing)
+  const playing = performanceResult('student', phrases[0], 'partial', unitOne.keyboard)
+  assert.equal(playing.skill, unitOne.keyboard.id)
+  assert.equal(singing.skill, unitOne.singing.id)
+  assert.notEqual(playing.attempt, singing.attempt)
+  assert.equal(playing.phrase, singing.phrase)
+  assert.equal(describeAttempt({ skill_id: playing.skill, self_assessment: playing.assessment }),
+    'Functional keyboard · Self-assessed · Partly matched')
 })

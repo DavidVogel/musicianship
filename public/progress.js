@@ -1,13 +1,13 @@
-import { singingAssessments, unitOne } from './skills.js'
+import { selfAssessments, unitOne } from './skills.js'
 import { measureMatches } from './music.js'
 
 function phraseKey(target) {
   return target.map(note => note.pitch + '/' + note.beats).join(' ')
 }
 
-export function singingResult(learner, target, assessment) {
+export function performanceResult(learner, target, assessment, skill) {
   return {
-    learner, attempt: crypto.randomUUID(), phrase: phraseKey(target),
+    learner, attempt: crypto.randomUUID(), skill: skill.id, phrase: phraseKey(target),
     checked_at: new Date().toISOString(), assessment
   }
 }
@@ -25,8 +25,9 @@ export function firstResult(learner, target, result, skill = unitOne.melody) {
 }
 
 export function describeAttempt(row) {
-  if (row.skill_id === unitOne.singing.id) {
-    return `${unitOne.singing.title} · Self-assessed · ${singingAssessments[row.self_assessment]}`
+  if (row.skill_id === unitOne.singing.id || row.skill_id === unitOne.keyboard.id) {
+    const skill = row.skill_id === unitOne.keyboard.id ? unitOne.keyboard : unitOne.singing
+    return `${skill.title} · Self-assessed · ${selfAssessments[row.self_assessment]}`
   }
   if (row.skill_id === unitOne.staff.id) {
     const placement = row.first_placement === null ? 'pending' : row.first_placement ? '1/1' : '0/1'

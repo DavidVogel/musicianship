@@ -93,9 +93,42 @@ begin
   exception when check_violation then null;
   end;
 end$$;
+reset role;
+\ir ../../supabase/migrations/202611280004_functional_keyboard.sql
+set role authenticated;
+do $$
+declare
+  keyboard_round uuid := gen_random_uuid();
+  phrase text := '0/1 2/2 1/3';
+begin
+  perform public.record_performance(auth.uid(),gen_random_uuid(),'singing.steps-skips.v1',phrase,now(),'close');
+  perform public.record_performance(auth.uid(),keyboard_round,'keyboard.short-phrase.v1',phrase,now(),'partial');
+  perform public.record_performance(auth.uid(),keyboard_round,'keyboard.short-phrase.v1',phrase,now(),'close');
+  if not exists(select from public.practice_attempts where attempt_id=keyboard_round and skill_id='keyboard.short-phrase.v1'
+      and self_assessment='partial' and first_pitch is null and first_rhythm is null and completed)
+    then raise exception 'lost keyboard self-assessment'; end if;
+  -- A singing response queued before the upgrade can still arrive.
+  perform public.record_sight_singing(auth.uid(),gen_random_uuid(),phrase,now(),'practicing');
+  if (select count(*) from public.practice_attempts) <> 9 then raise exception 'unexpected mixed history'; end if;
+  begin
+    perform public.record_performance(auth.uid(),gen_random_uuid(),'dictation.steps-skips.v1',phrase,now(),'close');
+    raise exception 'self-assessed dictation permitted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.record_attempt(auth.uid(),gen_random_uuid(),'keyboard.short-phrase.v1',phrase,now(),2,2,2,true);
+    raise exception 'scored keyboard attempt permitted';
+  exception when check_violation then null;
+  end;
+end$$;
 set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
 do $$begin
   if exists(select from public.practice_attempts) then raise exception 'other history visible'; end if;
+  begin
+    perform public.record_performance('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'keyboard.short-phrase.v1','phrase',now(),'partial');
+    raise exception 'cross-account keyboard write permitted';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.record_sight_singing('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'phrase',now(),'close');
     raise exception 'cross-account singing write permitted';
@@ -115,6 +148,11 @@ end$$;
 reset role;
 set role anon;
 do $$begin
+  begin
+    perform public.record_performance(gen_random_uuid(),gen_random_uuid(),'keyboard.short-phrase.v1','phrase',now(),'close');
+    raise exception 'anonymous performance RPC permitted';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.record_sight_singing(gen_random_uuid(),gen_random_uuid(),'phrase',now(),'close');
     raise exception 'anonymous singing RPC permitted';

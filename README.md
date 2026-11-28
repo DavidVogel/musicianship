@@ -1,6 +1,6 @@
 # Musicianship
 
-A browser-based musicianship practice app for students preparing for college and students in aural skills courses. Unit 1, **Pulse, pitch and short phrases**, includes staff reading, sight singing, melodic dictation, and single-pitch rhythmic dictation. The [skill catalog](public/skills.js) defines all five objectives, including staff reading and functional keyboard practice.
+A browser-based musicianship practice app for students preparing for college and students in aural skills courses. Unit 1, **Pulse, pitch and short phrases**, includes staff reading, sight singing, functional keyboard, melodic dictation, and single-pitch rhythmic dictation. The [skill catalog](public/skills.js) defines all five objectives, including staff reading and functional keyboard practice.
 
 The [training system plan](docs/training-system-plan.md) outlines the proposed curriculum, progress tracking and student pilot.
 
@@ -13,6 +13,12 @@ With Node.js 22+ installed, run `npm ci`, then `npm start` and open <http://127.
 Play **Starting pitch** and sing the two measures from the staff. The hint names the notes of a skip and the beat where it lands. Play **Reference melody**, then choose how closely your singing matched. Choose **Sing another phrase** to try a different contour, or continue to dictation.
 
 Guests can complete successive rounds. Signed-in history keeps one entry per response labeled **Self-assessed**. Before publishing this version, apply the [sight-singing migration](supabase/migrations/202611280003_sight_singing.sql) after the staff-reading migration.
+
+## Try functional keyboard
+
+From sight singing, choose **Play this phrase on your keyboard**. The staff and reference melody use the same two measures you just sang. Play them on your physical keyboard, compare with the reference, and choose how closely your playing matched. You can revisit either exercise from the practice tabs. **Sing another phrase** starts a new pair.
+
+Guests can practice both skills. Signed-in history shows separate **Sight singing** and **Functional keyboard** self-assessments for the same phrase. Apply the [functional keyboard migration](supabase/migrations/202611280004_functional_keyboard.sql) after the sight-singing migration and before publishing the frontend.
 
 ## Try staff reading
 
