@@ -72,3 +72,33 @@ nav{display:flex;flex-wrap:wrap;gap:0 25px;border-bottom:1px solid #bbc7b7;margi
 .reading-staff:has(.placement-handle){touch-action:pinch-zoom}
 .placement-handle{cursor:grab;touch-action:none;user-select:none}
 .dragging .placement-handle{cursor:grabbing}
+
+[hidden]{display:none!important}
+.progress-tab{margin-left:auto}
+#progress{margin-bottom:28px}
+#progress-map{padding:14px 36px 26px}
+#progress-map>.hint{margin:16px 0 4px}
+.unit-progress{padding:20px 0 8px;border-bottom:1px solid var(--rule)}
+.unit-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 20px}
+.unit-head h2{font-size:1.5rem;letter-spacing:-.03em}
+.unit-head small{display:block;margin-bottom:5px;font:700 .72rem 'Avenir Next','Segoe UI',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
+.unit-status{margin:0;font-weight:600;font-size:.9rem;color:var(--muted)}
+.unit-status.complete{color:var(--green)}
+.skills{list-style:none;margin:12px 0 0;padding:0}
+.skill{display:grid;grid-template-columns:22px minmax(150px,1.1fr) 104px minmax(0,2fr) auto;align-items:center;gap:4px 12px;padding:9px 0;border-top:1px solid #e6e9dc}
+.skill-mark{font-size:1.05rem;line-height:1;color:#9aa68f}
+.skill-title{font-weight:600}
+.skill-state{font-size:.84rem;font-weight:700;color:var(--muted)}
+.skill-detail{font-size:.86rem;color:var(--muted)}
+.skill .btn{min-height:36px;padding:5px 12px;font-size:.85rem}
+.skill.mastered .skill-mark,.skill.mastered .skill-state{color:var(--green)}
+.skill.practicing .skill-mark{color:#b0792f}
+.skill.review .skill-mark,.skill.review .skill-state{color:var(--rust)}
+.rules{margin-top:18px;font-size:.9rem;color:var(--muted)}
+.rules summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.rules ul,.recent ul{margin:8px 0 0;padding-left:1.25rem}
+.rules li{margin-bottom:4px}
+.recent{margin-top:18px;font-size:.88rem;color:var(--muted)}
+.recent h3{margin:0;font-size:.95rem;color:var(--ink)}
+@media(max-width:700px){.skill{grid-template-columns:22px 1fr auto}.skill-state{grid-column:2;grid-row:2}.skill-detail{grid-column:2/4;grid-row:3}.skill .btn{grid-column:3;grid-row:1/3}}
+@media(max-width:520px){#progress-map{padding:6px 15px 20px}.unit-head h2{font-size:1.3rem}}

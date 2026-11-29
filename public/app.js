@@ -1,7 +1,8 @@
 import { newStaffRound, renderStaffReading, staffRecord } from './staff-reading.js'
 import { selfAssessments } from './skills.js'
 import { units } from './units.js'
-import { currentLearner, saveResult, startAccount } from './account.js'
+import { currentLearner, onProgress, saveResult, startAccount } from './account.js'
+import { progressHtml } from './mastery.js'
 import { firstResult, performanceResult } from './progress.js'
 import { answerPlayback, beatCount, durationNames, entrySpace, grade, isRest, noteName, measureMatches, measureFeedback, measures, mergeAdjacentNotes, pitchLetter, pitchName, skipHint, rhythmFollowup, splitHeldNote } from './music.js'
 import { displayStaff, durationIcon } from './staff.js'
@@ -14,6 +15,9 @@ const usedMelodies = new Set()
 const usedRhythms = new Set()
 const numberWords = { 2: 'two', 3: 'three', 4: 'four' }
 let unit = units.find(candidate => '#' + candidate.id === location.hash) ?? units[0]
+// The Progress tab sits beside the units and replaces the lesson while it is open.
+let view = location.hash === '#progress' ? 'progress' : 'unit'
+let progress = { status: 'loading' }
 
 // An exercise is a target phrase with the spec that draws, plays and grades it.
 function practiceDraft({ target, spec }) {
@@ -89,15 +93,30 @@ function renderStages() {
   ).join('')
 }
 function renderUnit() {
-  document.title = `${unit.title} ${unit.emphasis} · Musicianship`
+  const tracking = view === 'progress'
+  document.title = (tracking ? 'Your progress' : `${unit.title} ${unit.emphasis}`) + ' · Musicianship'
   document.querySelector('#units').innerHTML = units.map(({ id }) =>
-    button('unit-' + id, 'Unit ' + id, `class="stage" ${id === unit.id ? 'aria-current="true"' : ''}`)).join('')
-  document.querySelector('#unit-label').textContent = 'Unit ' + unit.id
-  document.querySelector('#unit-title').innerHTML = `${unit.title} <i>${unit.emphasis}</i>`
-  document.querySelector('#unit-summary').textContent = unit.summary
+    button('unit-' + id, 'Unit ' + id, `class="stage" ${!tracking && id === unit.id ? 'aria-current="true"' : ''}`)).join('') +
+    button('progress', 'Progress', `class="stage progress-tab" ${tracking ? 'aria-current="true"' : ''}`)
+  document.querySelector('#unit-label').textContent = tracking ? 'Progress' : 'Unit ' + unit.id
+  document.querySelector('#unit-title').innerHTML = tracking ? 'Your <i>progress</i>' : `${unit.title} <i>${unit.emphasis}</i>`
+  document.querySelector('#unit-summary').textContent = tracking
+    ? 'Each skill moves from practicing to mastered on your recent results. A unit is complete when its scored skills are mastered.' : unit.summary
   document.querySelector('#unit-key').textContent = unit.key
   document.querySelector('#unit-meter').textContent = unit.meter
   document.querySelector('#unit-tempo').textContent = '♩ = ' + unit.tempo
+  document.querySelector('.metadata').hidden = tracking
+  document.querySelector('#lesson').hidden = tracking
+  document.querySelector('#progress').hidden = !tracking
+}
+function renderProgress() {
+  document.querySelector('#progress-map').innerHTML = progressHtml(units, progress)
+}
+// The staff is measured when drawn, so the lesson renders only while it is visible.
+function showView() {
+  renderUnit()
+  if (view === 'progress') renderProgress()
+  else render()
 }
 function startUnit() {
   closeAudio()
@@ -105,8 +124,16 @@ function startUnit() {
   selected = null
   insertBefore = null
   stage = 'sing'
-  renderUnit()
-  render()
+  showView()
+}
+// Returning from the Progress tab to the same unit keeps its drafts.
+function openUnit(next) {
+  const changed = next !== unit
+  unit = next
+  view = 'unit'
+  history.replaceState(null, '', '#' + unit.id)
+  if (changed) startUnit()
+  else showView()
 }
 function audioError() {
   audioStatus.classList.remove('sr-only')
@@ -329,13 +356,27 @@ async function act(action, focus = action) {
     }
     return
   }
+  if (action === 'progress') {
+    if (view === 'progress') return
+    view = 'progress'
+    history.replaceState(null, '', '#progress')
+    showView()
+    document.querySelector('#unit-title').focus()
+    return
+  }
   if (action.startsWith('unit-')) {
     const next = units.find(candidate => candidate.id === action.slice(5))
-    if (!next || next === unit) return
-    unit = next
-    history.replaceState(null, '', '#' + unit.id)
-    startUnit()
+    if (!next || (next === unit && view === 'unit')) return
+    openUnit(next)
     document.querySelector('#unit-title').focus()
+    return
+  }
+  if (action.startsWith('practice-')) {
+    const [, id, nextStage] = action.split('-')
+    const next = units.find(candidate => candidate.id === id)
+    if (!next || !['staff', 'sing', 'keyboard', 'dictate', 'rhythm'].includes(nextStage)) return
+    openUnit(next)
+    showStage(nextStage)
     return
   }
   if (action === 'staff' || action === 'sing' || action === 'keyboard' || action === 'dictate' || action === 'rhythm') {
@@ -494,6 +535,9 @@ exercise.addEventListener('keydown', event => {
 })
 window.addEventListener('pagehide', closeAudio)
 await document.fonts.load('40px Bravura')
-renderUnit()
-render()
+showView()
+onProgress(next => {
+  progress = next
+  if (view === 'progress') renderProgress()
+})
 await startAccount(startUnit)
