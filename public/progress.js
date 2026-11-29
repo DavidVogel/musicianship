@@ -1,18 +1,12 @@
-import { allSkills, isNotation, isRhythmSkill, isSelfAssessed, selfAssessments, unitOne } from './skills.js'
+import { allSkills, isNotation, isPerformed, isRhythmSkill, selfAssessments, unitOne } from './skills.js'
 import { measureMatches } from './music.js'
 
 function phraseKey(target) {
   return target.map(note => (note.pitch ?? 'r') + '/' + note.beats).join(' ')
 }
 
-export function performanceResult(learner, target, assessment, skill) {
-  return {
-    learner, attempt: crypto.randomUUID(), skill: skill.id, phrase: phraseKey(target),
-    checked_at: new Date().toISOString(), assessment
-  }
-}
-
 // A checked answer and its later correction share one attempt in the database.
+// Recorded singing and keyboard takes are stored the same way as dictations.
 export function firstResult(learner, target, result, skill = unitOne.melody) {
   return {
     learner, attempt: crypto.randomUUID(), skill: skill.id,
@@ -26,16 +20,17 @@ export function firstResult(learner, target, result, skill = unitOne.melody) {
 
 export function describeAttempt(row) {
   const { title } = allSkills.find(skill => skill.id === row.skill_id) ?? { title: row.skill_id }
-  if (isSelfAssessed(row.skill_id)) return `${title} · Self-assessed · ${selfAssessments[row.self_assessment]}`
+  if (row.self_assessment) return `${title} · Self-assessed · ${selfAssessments[row.self_assessment]}`
   if (isNotation(row.skill_id)) {
     const placement = row.first_placement === null ? 'pending' : row.first_placement ? '1/1' : '0/1'
     return `${title} · Identification ${row.first_identification ? '1/1' : '0/1'} · Placement ${placement}`
   }
   const rhythmOnly = isRhythmSkill(row.skill_id)
   const firstPass = row.first_rhythm === row.measure_count && (rhythmOnly || row.first_pitch === row.measure_count)
-  const outcome = firstPass ? 'Correct on first check' : row.completed ? 'Corrected after feedback' : 'Needs practice'
+  const performed = isPerformed(row.skill_id)
+  const outcome = firstPass ? `Correct on first ${performed ? 'take' : 'check'}` : row.completed ? `Corrected ${performed ? 'on a later take' : 'after feedback'}` : 'Needs practice'
   const pitch = rhythmOnly ? '' : `pitch ${row.first_pitch}/${row.measure_count} measures, `
-  return `${title} · ${outcome} · First check: ${pitch}rhythm ${row.first_rhythm}/${row.measure_count} measures.`
+  return `${title} · ${outcome} · First ${performed ? 'take' : 'check'}: ${pitch}rhythm ${row.first_rhythm}/${row.measure_count} measures.`
 }
 
 // Keep unacknowledged writes through reloads. Separate keys let tabs flush safely.

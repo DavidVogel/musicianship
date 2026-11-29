@@ -40,12 +40,17 @@ test('dictation needs 80 percent of measures across five dictations, for pitch a
   assert.equal(skillProgress(rhythm, repeat(5, dictation(null, 3)), now).state, 'practicing')
 })
 
-test('performed skills need three close matches in a row', () => {
-  const id = 'singing.steps-skips.v1'
-  const rated = (...ratings) => ratings.map(self_assessment => ({ first_checked_at: at(0), self_assessment }))
-  assert.equal(skillProgress(id, rated('close', 'close'), now).state, 'practicing')
-  assert.equal(skillProgress(id, rated('close', 'close', 'close', 'practicing'), now).state, 'mastered')
-  assert.equal(skillProgress(id, rated('partial', 'close', 'close', 'close'), now).state, 'practicing')
+test('performed skills need three recorded takes in a row with no more than one slip', () => {
+  const id = 'singing.stepwise-octave.v1'
+  const takes = (...rows) => rows.map(([pitch, rhythm]) => ({ first_checked_at: at(0), ...dictation(pitch, rhythm) }))
+  assert.equal(skillProgress(id, takes([4, 4], [4, 4]), now).state, 'practicing')
+  assert.equal(skillProgress(id, takes([4, 4], [3, 4], [4, 3], [0, 0]), now).state, 'mastered')
+  assert.deepEqual(skillProgress(id, takes([3, 3], [4, 4], [4, 4], [4, 4]), now),
+    { state: 'practicing', detail: '2 of last 3 recorded takes with no more than one slip' })
+  // Ratings from before takes were graded are ignored.
+  const rated = repeat(5, { self_assessment: 'close' })
+  assert.equal(skillProgress(id, rated, now).state, 'new')
+  assert.equal(skillProgress(id, [...takes([4, 4]), ...rated], now).detail, '1 of last 1 recorded take with no more than one slip')
 })
 
 test('a mastered skill left for a week is due for review', () => {
@@ -55,19 +60,20 @@ test('a mastered skill left for a week is due for review', () => {
   assert.equal(skillProgress('dictation.steps-skips.v1', unfinished, now).state, 'practicing')
 })
 
-test('a unit is complete when scored skills are mastered and performed skills have been tried', () => {
+test('a unit is complete when all five skills are mastered', () => {
   const [first] = units
   const history = new Map([
     [first.skills.staff.id, repeat(10, staff(true, true))],
     [first.skills.melody.id, repeat(5, dictation(2, 2, 2))],
-    [first.skills.rhythm.id, repeat(5, dictation(null, 2, 2))]
+    [first.skills.rhythm.id, repeat(5, dictation(null, 2, 2))],
+    [first.skills.singing.id, repeat(3, dictation(2, 2, 2))],
+    [first.skills.keyboard.id, repeat(2, dictation(2, 2, 2))]
   ])
   let unit = unitProgress(first, history, now)
-  assert.deepEqual([unit.mastered, unit.complete], [3, false])
-  history.set(first.skills.singing.id, repeat(1, { self_assessment: 'partial' }))
-  history.set(first.skills.keyboard.id, repeat(1, { self_assessment: 'practicing' }))
+  assert.deepEqual([unit.mastered, unit.complete], [4, false])
+  history.set(first.skills.keyboard.id, repeat(3, dictation(2, 1, 2)))
   unit = unitProgress(first, history, now)
-  assert.deepEqual([unit.mastered, unit.complete], [3, true])
+  assert.deepEqual([unit.mastered, unit.complete], [5, true])
   assert.deepEqual(unit.skills.map(skill => skill.stage), ['staff', 'sing', 'keyboard', 'dictate', 'rhythm'])
 })
 

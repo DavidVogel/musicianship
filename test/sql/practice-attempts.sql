@@ -220,3 +220,31 @@ do $$begin
   exception when insufficient_privilege then null;
   end;
 end$$;
+-- Graded sight-singing and keyboard takes join the self-assessed rows already stored.
+reset role;
+\ir ../../supabase/migrations/202611290002_graded_performance.sql
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000001';
+do $$
+declare
+  take_id uuid := gen_random_uuid();
+  before integer := (select count(*) from public.practice_attempts);
+begin
+  perform public.record_attempt(auth.uid(),take_id,'singing.stepwise-octave.v1','0/1 1/1',now(),3,4,4,false);
+  perform public.record_attempt(auth.uid(),take_id,'singing.stepwise-octave.v1','0/1 1/1',now(),4,4,4,true);
+  if not exists(select from public.practice_attempts where attempt_id=take_id and first_pitch=3 and first_rhythm=4
+      and self_assessment is null and completed) then raise exception 'graded take lost its first evidence'; end if;
+  perform public.record_attempt(auth.uid(),gen_random_uuid(),'keyboard.left-hand-position.v1','-7/1',now(),4,2,4,false);
+  perform public.record_performance(auth.uid(),gen_random_uuid(),'keyboard.short-phrase.v1','phrase',now(),'close');
+  if (select count(*) from public.practice_attempts) <> before + 3 then raise exception 'unexpected performance rows'; end if;
+  begin
+    perform public.record_attempt(auth.uid(),gen_random_uuid(),'singing.steps-skips.v1','phrase',now(),null,2,2,true);
+    raise exception 'graded take stored without pitch evidence';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.record_attempt('00000000-0000-4000-a000-000000000002',gen_random_uuid(),'singing.steps-skips.v1','phrase',now(),2,2,2,true);
+    raise exception 'cross-account take permitted';
+  exception when insufficient_privilege then null;
+  end;
+end$$;

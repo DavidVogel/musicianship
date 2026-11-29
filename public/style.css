@@ -102,3 +102,11 @@ nav{display:flex;flex-wrap:wrap;gap:0 25px;border-bottom:1px solid #bbc7b7;margi
 .recent h3{margin:0;font-size:.95rem;color:var(--ink)}
 @media(max-width:700px){.skill{grid-template-columns:22px 1fr auto}.skill-state{grid-column:2;grid-row:2}.skill-detail{grid-column:2/4;grid-row:3}.skill .btn{grid-column:3;grid-row:1/3}}
 @media(max-width:520px){#progress-map{padding:6px 15px 20px}.unit-head h2{font-size:1.3rem}}
+
+.take{margin-top:22px;border-top:1px solid var(--rule);padding-top:4px}
+.take select{font:inherit;font-size:.92rem;min-height:42px;max-width:min(100%,300px);padding:6px 10px;border:1px solid #b9c5b5;border-radius:7px;background:#fff;color:inherit}
+.take-status{font-size:.9rem;color:var(--muted)}
+.take-status .live{color:var(--rust);font-weight:700}
+.take-note,.feedback .heard{font-size:.84rem;color:var(--muted)}
+.take-note{margin:12px 0 0}
+.footer .answer{margin-right:auto}

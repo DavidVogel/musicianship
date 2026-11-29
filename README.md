@@ -13,4 +13,4 @@ With Node.js 22+ installed, run `npm ci`, then `npm start` and open <http://127.
 
 ## Curriculum
 
-The full planned sequence, five levels across ten strands, is in [CURRICULUM.md](CURRICULUM.md). Unit 1.1 and the core of Unit 1.2 are implemented so far. The Progress tab shows each skill as not started, practicing, mastered or due for review, using the thresholds in the plan's "Mastery and review" section.
+The full planned sequence, five levels across ten strands, is in [CURRICULUM.md](CURRICULUM.md). Unit 1.1 and the core of Unit 1.2 are implemented so far. Sight singing and keyboard phrases can be recorded from a microphone or MIDI keyboard and are checked in the browser; no audio is stored. The Progress tab shows each skill as not started, practicing, mastered or due for review, using the thresholds in the plan's "Mastery and review" section.

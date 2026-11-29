@@ -7,6 +7,10 @@ let timer
 let preview = null
 let previewRequest = 0
 
+export const tempo = 84
+const beat = 60 / tempo
+export const audioContext = () => context
+
 // Start unlocking Web Audio in the user gesture, before the first drag movement.
 export async function prepareAudio() {
   context ??= new AudioContext()
@@ -69,21 +73,35 @@ export function stopAudio() {
   voices = []
 }
 
+function soundClicks(count, start) {
+  for (let i = 0; i < count; i++) {
+    const at = start + i * beat
+    voices.push(soundTone(i === 0 ? 1000 : 750, at, at + 0.09).oscillator)
+  }
+}
+
+// One measure of clicks before a recorded take. `onReady` runs a quarter second before
+// the downbeat, after the last click has ended, so the microphone is open in time.
+export async function countIn(clicks, onReady) {
+  stopAudio()
+  const token = request
+  await prepareAudio()
+  if (request !== token) return
+  soundClicks(clicks, context.currentTime + 0.04)
+  timer = setTimeout(() => { if (request === token) { voices = []; onReady() } }, (clicks * beat - 0.21) * 1000)
+}
+
 // `countIn` is the number of clicks before the phrase, one measure's worth.
-export async function play(notes, onEnd, countIn = 0) {
+export async function play(notes, onEnd, clicks = 0) {
   stopAudio()
   const token = request
   await prepareAudio()
   if (request !== token) return
   const start = context.currentTime + 0.04
-  const beat = 60 / 84
   let offset = 0
-  if (countIn) {
-    for (let i = 0; i < countIn; i++) {
-      const at = start + i * beat
-      voices.push(soundTone(i === 0 ? 1000 : 750, at, at + 0.09).oscillator)
-    }
-    offset = countIn * beat
+  if (clicks) {
+    soundClicks(clicks, start)
+    offset = clicks * beat
   }
   for (const { pitch, beats } of notes) {
     const at = start + offset
