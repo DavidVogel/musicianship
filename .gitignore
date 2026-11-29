@@ -4,3 +4,4 @@ dist/
 .env.local
 docs/
 .DS_Store
+output/

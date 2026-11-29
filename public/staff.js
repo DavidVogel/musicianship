@@ -27,7 +27,7 @@ export function draggedPitch(startPitch, rise, step) {
   return Math.max(0, Math.min(pitches.length - 1, startPitch + Math.round(rise / step)))
 }
 
-function enableDragging(svg, step, positions, entry) {
+export function enableDragging(svg, step, positionFor, entry) {
   let drag
   let ignoreClick = false
   const localY = event => new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse()).y
@@ -45,7 +45,7 @@ function enableDragging(svg, step, positions, entry) {
       drag.preview = svg.lastElementChild
     }
     const pitch = draggedPitch(note.pitch, rise, step)
-    if (pitch !== drag.pitch) entry.onAudition(pitch)
+    if (pitch !== drag.pitch) entry.onAudition?.(pitch)
     drag.pitch = pitch
     drag.preview.setAttribute('transform', `translate(${x} ${y - (drag.pitch - note.pitch) * step})`)
     drag.preview.querySelector('path').setAttribute('visibility', drag.pitch === 0 ? 'visible' : 'hidden')
@@ -61,10 +61,10 @@ function enableDragging(svg, step, positions, entry) {
   svg.addEventListener('pointerdown', event => {
     if (drag || !event.isPrimary || event.button !== 0) return
     ignoreClick = false
-    const position = positions.get(event.target.dataset.action)
+    const position = positionFor(event.target)
     if (!position) return
     event.target.focus({ preventScroll: true })
-    entry.onDragStart()
+    entry.onDragStart?.()
     event.target.setPointerCapture(event.pointerId)
     drag = { id: event.pointerId, position, startY: localY(event), pitch: position.note.pitch }
   })
@@ -80,7 +80,7 @@ function enableDragging(svg, step, positions, entry) {
   })
   svg.addEventListener('lostpointercapture', event => {
     if (event.pointerId !== drag?.id) return
-    entry.onDragCancel()
+    entry.onDragCancel?.()
     clearPreview()
     drag = null
     ignoreClick = true
@@ -90,7 +90,7 @@ function enableDragging(svg, step, positions, entry) {
     event.preventDefault()
     event.stopPropagation()
     drag.cancelled = true
-    entry.onDragCancel()
+    entry.onDragCancel?.()
     clearPreview()
   })
   svg.addEventListener('click', event => {
@@ -100,7 +100,7 @@ function enableDragging(svg, step, positions, entry) {
       return
     }
     // A simple click in the selected note's column still sets a pitch by height.
-    const pos = positions.get(event.target.dataset.action)
+    const pos = positionFor(event.target)
     if (!pos || pos.note !== entry.selected || !event.detail) return
     const pitch = pos.note.pitch + Math.round((pos.y - localY(event)) / step)
     if (pitch >= 0 && pitch < pitches.length) {
@@ -269,7 +269,9 @@ function drawStaff(container, notes, width, entry) {
   if (entry?.onPitch && nextX !== undefined) addPitchTargets(svg, first, start, width - margin, nextX, entry)
   // Note selection takes priority over the pitch strips underneath each note.
   svg.insertAdjacentHTML('beforeend', noteTargets.join(''))
-  if (entry?.onPitch && positions.size) enableDragging(svg, first.getSpacingBetweenLines() / 2, positions, entry)
+  if (entry?.onPitch && positions.size) {
+    enableDragging(svg, first.getSpacingBetweenLines() / 2, target => positions.get(target.dataset.action), entry)
+  }
 }
 
 let observer

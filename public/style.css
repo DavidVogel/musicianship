@@ -68,3 +68,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 25px;border-bottom:1px solid #bbc7b7;margi
 .staff-position{stroke:none;pointer-events:all;fill:transparent;cursor:crosshair;touch-action:manipulation}
 .staff-position:hover{fill:var(--green);fill-opacity:.12}
 .reading-controls select{max-width:100%}
+
+.reading-staff:has(.placement-handle){touch-action:pinch-zoom}
+.placement-handle{cursor:grab;touch-action:none;user-select:none}
+.dragging .placement-handle{cursor:grabbing}

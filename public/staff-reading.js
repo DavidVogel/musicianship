@@ -1,4 +1,5 @@
 import { pitches } from './music.js'
+import { enableDragging } from './staff.js'
 
 const positions = [
   'First ledger line below the staff', 'Space just below the staff', 'Bottom line',
@@ -18,7 +19,7 @@ function locationOf(pitch) {
 export function newStaffRound(previous) {
   const identify = choosePitch(previous?.identify)
   return {
-    identify, place: choosePitch(identify), naming: true, named: null, selected: null,
+    identify, place: choosePitch(identify), naming: true, named: null, selected: null, placementHistory: [],
     submitted: false, attempt: null, checkedAt: null
   }
 }
@@ -65,6 +66,17 @@ function drawNote(host, pitch, onPlace) {
     const top = middleC - step * (index + 0.5)
     svg.insertAdjacentHTML('beforeend', `<rect x="${x}" y="${top}" width="${194 - x}" height="${step}" class="staff-position" data-position="${index}"/>`)
   })
+  if (pitch !== null) {
+    const y = note.getYs()[0]
+    const top = note.getStemExtents().topY
+    svg.insertAdjacentHTML('beforeend', `<rect class="placement-handle" tabindex="-1" x="${center - 10}" y="${top - 3}"
+      width="20" height="${y - top + 11}" fill="none" stroke="none" pointer-events="all"/>`)
+    const handle = svg.lastElementChild
+    const position = { note: { pitch, beats: 1 }, x: note.getAbsoluteX(), y, group: note.getSVGElement() }
+    enableDragging(svg, step, target => target === handle ? position : null, {
+      selected: position.note, onPitch: onPlace, onDrop: (_, newPitch) => onPlace(newPitch)
+    })
+  }
   svg.addEventListener('click', event => {
     const index = event.target.dataset.position
     if (index !== undefined) onPlace(Number(index))
@@ -77,7 +89,7 @@ export function renderStaffReading(container, round, save, nextRound) {
   const title = naming ? 'Identify the note' : submitted ? 'Staff-reading results' : `Place ${name(place)} on the staff`
   const instruction = naming ? 'Which note is shown on the treble staff?'
     : submitted ? `The staff shows ${name(place)} in its correct position.`
-    : 'Tap a line or space, or choose a staff position below. Check your placement when you’re ready.'
+    : 'Tap the staff or use the position menu to place your note. Drag it up or down to change it, or undo a placement before checking.'
   container.innerHTML = `<h2 id="exercise-title" tabindex="-1">${title}</h2>
     <p class="instruction">${instruction}</p><div class="score"><div class="reading-staff"></div></div>
     <div class="reading-controls"></div>`
@@ -87,11 +99,17 @@ export function renderStaffReading(container, round, save, nextRound) {
     container.querySelector(selector)?.focus({ preventScroll: true })
   }
   const staff = container.querySelector('.reading-staff')
+  const updatePlacement = () => {
+    controls.querySelector('select').value = round.selected === null ? '' : String(round.selected)
+    controls.querySelector('.undo-placement').disabled = !round.placementHistory.length
+    controls.querySelector('.primary').disabled = round.selected === null
+    drawNote(staff, round.selected, selectPosition)
+  }
   const selectPosition = pitch => {
+    if (round.selected === pitch) return
+    round.placementHistory.push(round.selected)
     round.selected = pitch
-    controls.querySelector('select').value = String(pitch)
-    controls.querySelector('button').disabled = false
-    drawNote(staff, pitch, selectPosition)
+    updatePlacement()
   }
   const displayed = naming ? identify : submitted ? place : selected
   drawNote(staff, displayed, !naming && !submitted ? selectPosition : null)
@@ -113,11 +131,17 @@ export function renderStaffReading(container, round, save, nextRound) {
     controls.querySelector('button').onclick = () => { round.naming = false; redraw('h2') }
   } else if (!submitted) {
     controls.innerHTML = `<label class="field-label" for="staff-position">Staff position</label>
-      <select id="staff-position" class="btn"><option value="" disabled ${selected === null ? 'selected' : ''}>Choose a position</option>
+      <div class="row"><select id="staff-position" class="btn"><option value="" disabled ${selected === null ? 'selected' : ''}>Choose a position</option>
       ${positions.map((label, i) => `<option value="${i}" ${selected === i ? 'selected' : ''}>${label}</option>`).join('')}</select>
+      <button type="button" class="btn undo-placement" ${round.placementHistory.length ? '' : 'disabled'}>Undo placement</button></div>
       <div class="footer"><button class="btn primary" ${selected === null ? 'disabled' : ''}>Check placement</button></div>`
     controls.querySelector('select').onchange = event => selectPosition(Number(event.target.value))
-    controls.querySelector('button').onclick = () => {
+    controls.querySelector('.undo-placement').onclick = () => {
+      round.selected = round.placementHistory.pop()
+      updatePlacement()
+      if (round.selected === null) controls.querySelector('select').focus()
+    }
+    controls.querySelector('.primary').onclick = () => {
       if (round.selected === null || round.submitted) return
       round.submitted = true
       save(round)
