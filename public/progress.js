@@ -1,8 +1,8 @@
-import { selfAssessments, unitOne } from './skills.js'
+import { allSkills, isNotation, isRhythmSkill, isSelfAssessed, selfAssessments, unitOne } from './skills.js'
 import { measureMatches } from './music.js'
 
 function phraseKey(target) {
-  return target.map(note => note.pitch + '/' + note.beats).join(' ')
+  return target.map(note => (note.pitch ?? 'r') + '/' + note.beats).join(' ')
 }
 
 export function performanceResult(learner, target, assessment, skill) {
@@ -18,27 +18,24 @@ export function firstResult(learner, target, result, skill = unitOne.melody) {
     learner, attempt: crypto.randomUUID(), skill: skill.id,
     phrase: phraseKey(target),
     checked_at: new Date().toISOString(),
-    pitch: skill.id === unitOne.rhythm.id ? null : result.filter(bar => bar.pitch).length,
+    pitch: isRhythmSkill(skill.id) ? null : result.filter(bar => bar.pitch).length,
     rhythm: result.filter(bar => bar.rhythm).length, bars: result.length,
     finished: result.every(measureMatches)
   }
 }
 
 export function describeAttempt(row) {
-  if (row.skill_id === unitOne.singing.id || row.skill_id === unitOne.keyboard.id) {
-    const skill = row.skill_id === unitOne.keyboard.id ? unitOne.keyboard : unitOne.singing
-    return `${skill.title} · Self-assessed · ${selfAssessments[row.self_assessment]}`
-  }
-  if (row.skill_id === unitOne.staff.id) {
+  const { title } = allSkills.find(skill => skill.id === row.skill_id) ?? { title: row.skill_id }
+  if (isSelfAssessed(row.skill_id)) return `${title} · Self-assessed · ${selfAssessments[row.self_assessment]}`
+  if (isNotation(row.skill_id)) {
     const placement = row.first_placement === null ? 'pending' : row.first_placement ? '1/1' : '0/1'
-    return `${unitOne.staff.title} · Identification ${row.first_identification ? '1/1' : '0/1'} · Placement ${placement}`
+    return `${title} · Identification ${row.first_identification ? '1/1' : '0/1'} · Placement ${placement}`
   }
-  const rhythmOnly = row.skill_id === unitOne.rhythm.id
-  const skill = rhythmOnly ? unitOne.rhythm : unitOne.melody
+  const rhythmOnly = isRhythmSkill(row.skill_id)
   const firstPass = row.first_rhythm === row.measure_count && (rhythmOnly || row.first_pitch === row.measure_count)
   const outcome = firstPass ? 'Correct on first check' : row.completed ? 'Corrected after feedback' : 'Needs practice'
   const pitch = rhythmOnly ? '' : `pitch ${row.first_pitch}/${row.measure_count} measures, `
-  return `${skill.title} · ${outcome} · First check: ${pitch}rhythm ${row.first_rhythm}/${row.measure_count} measures.`
+  return `${title} · ${outcome} · First check: ${pitch}rhythm ${row.first_rhythm}/${row.measure_count} measures.`
 }
 
 // Keep unacknowledged writes through reloads. Separate keys let tabs flush safely.

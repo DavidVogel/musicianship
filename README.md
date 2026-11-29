@@ -12,3 +12,5 @@ If you wish to save your progress, you can sign in with a Google or GitHub accou
 With Node.js 22+ installed, run `npm ci`, then `npm start` and open <http://127.0.0.1:4173>. Run `npm test` for the notation, phrase, and grading checks. The local server serves VexFlow with the bundled Bravura music font for both the staff and duration controls.
 
 ## Curriculum
+
+The full planned sequence, five levels across ten strands, is in [CURRICULUM.md](CURRICULUM.md). Unit 1.1 and the core of Unit 1.2 are implemented so far.

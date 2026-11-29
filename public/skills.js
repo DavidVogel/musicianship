@@ -1,4 +1,5 @@
-// Unit 1: Pulse, pitch and short phrases. IDs also identify the evidence in history.
+// Unit 1.1: Pulse, pitch and short phrases. IDs also identify the evidence in history.
+// The ID prefix (notation, dictation, singing, keyboard) decides which evidence a skill stores.
 export const unitOne = {
   staff: {
     id: 'notation.treble-c4-g4.v1', title: 'Read and place notes',
@@ -36,6 +37,51 @@ export const unitOne = {
     assessment: 'self-assessed', evidence: 'Student reports how closely their keyboard playing matched the reference.'
   }
 }
+
+// Unit 1.2: The grand staff and simple meters.
+export const unitTwo = {
+  staff: {
+    id: 'notation.grand-staff.v1', title: 'Read and place notes',
+    prerequisites: ['notation.treble-c4-g4.v1'],
+    constraints: 'Natural notes from C4 through C5 in treble clef and F2 through C4 in bass clef.',
+    response: 'Name the displayed note by letter, then place a requested note on the staff.',
+    assessment: 'scored', evidence: 'First response for identification and placement separately.'
+  },
+  rhythm: {
+    id: 'dictation.simple-meter-rhythm.v1', title: 'Rhythmic dictation',
+    prerequisites: ['dictation.simple-triple-rhythm.v1'],
+    constraints: 'Four measures of 2/4, 3/4 or 4/4 on middle C, using quarter, half, dotted-half and whole notes with quarter and half rests.',
+    response: 'Listen and enter the duration of each note and rest.',
+    assessment: 'scored', evidence: 'Measures with matching attacks, silences and durations on the first check, and eventual completion.'
+  },
+  singing: {
+    id: 'singing.stepwise-octave.v1', title: 'Sight singing',
+    prerequisites: ['notation.grand-staff.v1', 'singing.steps-skips.v1'],
+    constraints: 'Four stepwise measures in C major from C4 through C5, in 2/4, 3/4 or 4/4, with quarter and half rests.',
+    response: 'Sing from the starting pitch, then compare with reference playback.',
+    assessment: 'self-assessed', evidence: 'Student reports how closely their singing matched the reference.'
+  },
+  melody: {
+    id: 'dictation.stepwise-octave.v1', title: 'Melodic dictation',
+    prerequisites: ['notation.grand-staff.v1', 'dictation.simple-meter-rhythm.v1', 'dictation.steps-skips.v1'],
+    constraints: 'Four stepwise measures in C major from C4 through C5, in 2/4, 3/4 or 4/4, with quarter and half rests.',
+    response: 'Transcribe the pitches and durations of a new phrase.',
+    assessment: 'scored', evidence: 'First-check measure counts for pitch and rhythm separately, and eventual completion.'
+  },
+  keyboard: {
+    id: 'keyboard.left-hand-position.v1', title: 'Functional keyboard',
+    prerequisites: ['notation.grand-staff.v1', 'keyboard.short-phrase.v1'],
+    constraints: 'A four-measure stepwise bass-clef phrase in the left-hand C position, C3 through G3, with quarter and half rests.',
+    response: 'Play the written phrase with the left hand on a physical keyboard and compare with the reference.',
+    assessment: 'self-assessed', evidence: 'Student reports how closely their keyboard playing matched the reference.'
+  }
+}
+
+export const allSkills = [unitOne, unitTwo].flatMap(unit => Object.values(unit))
+// Rhythm-only skills store no pitch evidence.
+export const isRhythmSkill = id => /^dictation\..*-rhythm\.v\d+$/.test(id)
+export const isSelfAssessed = id => id.startsWith('singing.') || id.startsWith('keyboard.')
+export const isNotation = id => id.startsWith('notation.')
 
 export const selfAssessments = {
   close: 'Matched closely',

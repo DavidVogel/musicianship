@@ -1,4 +1,4 @@
-import { unitOne } from './skills.js'
+import { allSkills } from './skills.js'
 import { describeAttempt, pendingWrites } from './progress.js'
 
 const panel = document.querySelector('#account')
@@ -24,7 +24,8 @@ function action(label, handler) {
 function recordMethod(record) {
   // Singing responses queued before keyboard practice have no skill argument.
   if ('assessment' in record) return record.skill ? 'record_performance' : 'record_sight_singing'
-  if ('identified' in record) return 'record_staff_reading'
+  // Unit 1.1 staff rounds, and any queued before later units existed, name no skill.
+  if ('identified' in record) return record.skill ? 'record_notation' : 'record_staff_reading'
   return 'record_attempt'
 }
 
@@ -46,7 +47,7 @@ async function sync(account) {
       }
       const { data, count } = await account.client.from('practice_attempts')
         .select('skill_id,first_checked_at,first_pitch,first_rhythm,first_identification,first_placement,self_assessment,measure_count,completed', { count: 'exact' })
-        .eq('user_id', account.id).in('skill_id', [unitOne.melody.id, unitOne.rhythm.id, unitOne.staff.id, unitOne.singing.id, unitOne.keyboard.id])
+        .eq('user_id', account.id).in('skill_id', allSkills.map(skill => skill.id))
         .order('first_checked_at', { ascending: false }).limit(5).throwOnError()
       if (active !== account) return
       account.status.textContent = count ? count + (count === 1 ? ' practice attempt saved.' : ' practice attempts saved.') : 'Your first practice result will appear here.'

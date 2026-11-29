@@ -121,6 +121,47 @@ begin
   exception when check_violation then null;
   end;
 end$$;
+-- Upgrade again: Unit 1.2 skills are accepted by family, with the evidence each family needs.
+reset role;
+\ir ../../supabase/migrations/202611290001_skill_families.sql
+set role authenticated;
+do $$
+declare
+  round_id uuid := gen_random_uuid();
+begin
+  perform public.record_notation(auth.uid(),round_id,'notation.grand-staff.v1','F2 C4',now(),true,null);
+  perform public.record_notation(auth.uid(),round_id,'notation.grand-staff.v1','F2 C4',now(),true,false);
+  perform public.record_notation(auth.uid(),round_id,'notation.grand-staff.v1','F2 C4',now(),true,true);
+  if not exists(select from public.practice_attempts where attempt_id=round_id and skill_id='notation.grand-staff.v1'
+      and first_identification and first_placement=false and completed) then raise exception 'notation placement not final'; end if;
+  perform public.record_attempt(auth.uid(),gen_random_uuid(),'dictation.simple-meter-rhythm.v1','0/4',now(),null,3,4,false);
+  perform public.record_attempt(auth.uid(),gen_random_uuid(),'dictation.stepwise-octave.v1','0/4',now(),2,3,4,false);
+  perform public.record_performance(auth.uid(),gen_random_uuid(),'singing.stepwise-octave.v1','0/4',now(),'close');
+  perform public.record_performance(auth.uid(),gen_random_uuid(),'keyboard.left-hand-position.v1','-7/4',now(),'partial');
+  -- Unit 1.1 staff rounds still use the original RPC.
+  perform public.record_staff_reading(auth.uid(),gen_random_uuid(),'C4 G4',now(),true,null);
+  if (select count(*) from public.practice_attempts) <> 15 then raise exception 'unexpected history after family upgrade'; end if;
+  begin
+    perform public.record_attempt(auth.uid(),gen_random_uuid(),'dictation.simple-meter-rhythm.v1','0/4',now(),4,4,4,true);
+    raise exception 'new rhythm skill stored pitch evidence';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.record_attempt(auth.uid(),gen_random_uuid(),'dictation.stepwise-octave.v1','0/4',now(),null,4,4,true);
+    raise exception 'new melody skill lost pitch evidence';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.record_notation(auth.uid(),gen_random_uuid(),'dictation.stepwise-octave.v1','F2 C4',now(),true,null);
+    raise exception 'notation evidence stored for a dictation skill';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.record_performance(auth.uid(),gen_random_uuid(),'unknown.skill.v1','0/4',now(),'close');
+    raise exception 'unknown skill family permitted';
+  exception when check_violation then null;
+  end;
+end$$;
 set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
 do $$begin
   if exists(select from public.practice_attempts) then raise exception 'other history visible'; end if;
@@ -137,6 +178,11 @@ do $$begin
   begin
     perform public.record_staff_reading('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'F4 C4',now(),true,null);
     raise exception 'cross-account staff write permitted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.record_notation('00000000-0000-4000-a000-000000000001',gen_random_uuid(),'notation.grand-staff.v1','F2 C4',now(),true,null);
+    raise exception 'cross-account notation write permitted';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -161,6 +207,11 @@ do $$begin
   begin
     perform public.record_staff_reading(gen_random_uuid(),gen_random_uuid(),'F4 C4',now(),true,null);
     raise exception 'anonymous staff RPC permitted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.record_notation(gen_random_uuid(),gen_random_uuid(),'notation.grand-staff.v1','F2 C4',now(),true,null);
+    raise exception 'anonymous notation RPC permitted';
   exception when insufficient_privilege then null;
   end;
   begin
