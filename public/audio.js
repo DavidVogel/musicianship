@@ -1,4 +1,4 @@
-import { midi } from './music.js'
+import { midiOf } from './music.js'
 
 let context
 let voices = []
@@ -34,7 +34,7 @@ function soundTone(frequency, at, end) {
 }
 
 function soundNote(pitch, at, end) {
-  return soundTone(440 * 2 ** ((midi[pitch] - 69) / 12), at, end)
+  return soundTone(440 * 2 ** ((midiOf(pitch) - 69) / 12), at, end)
 }
 
 export function stopAudition() {
@@ -69,7 +69,8 @@ export function stopAudio() {
   voices = []
 }
 
-export async function play(notes, onEnd, countIn = false) {
+// `countIn` is the number of clicks before the phrase, one measure's worth.
+export async function play(notes, onEnd, countIn = 0) {
   stopAudio()
   const token = request
   await prepareAudio()
@@ -78,11 +79,11 @@ export async function play(notes, onEnd, countIn = false) {
   const beat = 60 / 84
   let offset = 0
   if (countIn) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < countIn; i++) {
       const at = start + i * beat
       voices.push(soundTone(i === 0 ? 1000 : 750, at, at + 0.09).oscillator)
     }
-    offset = 3 * beat
+    offset = countIn * beat
   }
   for (const { pitch, beats } of notes) {
     const at = start + offset
