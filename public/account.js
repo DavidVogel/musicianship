@@ -1,9 +1,24 @@
-import { allSkills } from './skills.js'
-import { describeAttempt, pendingWrites } from './progress.js'
+import { allSkills, unitOne } from './skills.js'
+import { pendingWrites } from './progress.js'
+import { historyDepth } from './mastery.js'
 
 const panel = document.querySelector('#account')
 const names = { google: 'Google', github: 'GitHub', apple: 'Apple', facebook: 'Facebook' }
 let active = null
+const columns = 'skill_id,first_checked_at,first_pitch,first_rhythm,first_identification,first_placement,self_assessment,measure_count,completed'
+const skillIds = allSkills.map(skill => skill.id)
+
+// The Progress tab reads each skill's recent attempts from here.
+let progress = { status: 'loading' }
+let progressListener = () => {}
+export function onProgress(listener) {
+  progressListener = listener
+  listener(progress)
+}
+function setProgress(next) {
+  progress = next
+  progressListener(progress)
+}
 
 export function currentLearner() { return active?.id }
 export function saveResult(record) {
@@ -28,6 +43,10 @@ function recordMethod(record) {
   if ('identified' in record) return record.skill ? 'record_notation' : 'record_staff_reading'
   return 'record_attempt'
 }
+// Records queued before skills were named belong to Unit 1.1.
+function recordSkill(record) {
+  return record.skill ?? ('identified' in record ? unitOne.staff.id : unitOne.singing.id)
+}
 
 async function sync(account) {
   if (account !== active) return
@@ -43,25 +62,33 @@ async function sync(account) {
       for (const [key, record] of account.pending.list()) {
         await account.client.rpc(recordMethod(record), record).throwOnError()
         account.pending.acknowledge(key)
+        account.stale.add(recordSkill(record))
         if (active !== account) return
       }
       const { data, count } = await account.client.from('practice_attempts')
-        .select('skill_id,first_checked_at,first_pitch,first_rhythm,first_identification,first_placement,self_assessment,measure_count,completed', { count: 'exact' })
-        .eq('user_id', account.id).in('skill_id', allSkills.map(skill => skill.id))
+        .select(columns, { count: 'exact' })
+        .eq('user_id', account.id).in('skill_id', skillIds)
         .order('first_checked_at', { ascending: false }).limit(5).throwOnError()
       if (active !== account) return
       account.status.textContent = count ? count + (count === 1 ? ' practice attempt saved.' : ' practice attempts saved.') : 'Your first practice result will appear here.'
-      account.list.replaceChildren(...data.map(row => {
-        const item = document.createElement('li')
-        const when = new Date(row.first_checked_at).toLocaleDateString()
-        item.textContent = when + ' · ' + describeAttempt(row)
-        return item
-      }))
+      // Mastery looks at each skill's own recent attempts, so a busy skill cannot crowd out the rest.
+      const stale = [...account.stale]
+      const fetched = await Promise.all(stale.map(id => account.client.from('practice_attempts').select(columns)
+        .eq('user_id', account.id).eq('skill_id', id)
+        .order('first_checked_at', { ascending: false }).limit(historyDepth).throwOnError()))
+      if (active !== account) return
+      stale.forEach((id, index) => {
+        account.history.set(id, fetched[index].data)
+        account.stale.delete(id)
+      })
+      account.loaded = true
+      setProgress({ status: 'ready', history: account.history, recent: data })
     } while (account.again)
   } catch {
     if (active === account) {
       account.status.textContent = account.pending.list().size ? 'Progress is waiting to sync. Check your connection and retry.' : 'Your practice history could not be loaded.'
       account.retry.hidden = false
+      if (!account.loaded) setProgress({ status: 'error' })
     }
   } finally {
     account.busy = false
@@ -75,6 +102,7 @@ export async function startAccount(resetLesson) {
     const config = await response.json()
     if (!config) {
       panel.textContent = 'Local preview · Practice history is off.'
+      setProgress({ status: 'off' })
       return
     }
     if (!window.supabase) {
@@ -103,6 +131,7 @@ export async function startAccount(resetLesson) {
       controls.className = 'row'
       panel.replaceChildren(status, controls)
       if (!user) {
+        setProgress({ status: 'guest' })
         status.textContent = returning && !panel.dataset.signedIn ? 'Sign-in did not finish. Choose a provider to try again.' : 'Practicing as a guest. Sign in to save future results across devices.'
         for (const provider of config.providers) {
           controls.append(action('Continue with ' + names[provider], async () => {
@@ -116,14 +145,12 @@ export async function startAccount(resetLesson) {
       }
       panel.dataset.signedIn = 'true'
       const heading = document.createElement('strong')
-      heading.textContent = 'Practice history' + (user.email ? ' · ' + user.email : '')
+      heading.textContent = 'Signed in' + (user.email ? ' · ' + user.email : '')
       panel.prepend(heading)
       status.textContent = 'Loading practice history…'
-      const list = document.createElement('ul')
-      list.setAttribute('aria-label', 'Recent practice attempts')
-      panel.insertBefore(list, controls)
-      const account = { client, id: user.id, status, list, pending: pendingWrites(() => window.localStorage, user.id) }
+      const account = { client, id: user.id, status, history: new Map(), stale: new Set(skillIds), pending: pendingWrites(() => window.localStorage, user.id) }
       active = account
+      setProgress({ status: 'loading' })
       account.retry = action('Retry sync', () => void sync(account))
       account.retry.hidden = true
       controls.append(account.retry, action('Sign out', async () => {
@@ -135,10 +162,16 @@ export async function startAccount(resetLesson) {
       // Leave the auth callback before making a request that needs the session lock.
       setTimeout(() => void sync(account), 0)
     })
-    const refresh = () => { if (active) void sync(active) }
+    // Another device may have added attempts to any skill.
+    const refresh = () => {
+      if (!active) return
+      for (const id of skillIds) active.stale.add(id)
+      void sync(active)
+    }
     window.addEventListener('online', refresh)
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
   } catch {
+    setProgress({ status: 'guest' })
     panel.replaceChildren('You can keep practicing. Sign-in is unavailable. ', action('Retry sign-in', () => void startAccount(resetLesson)))
   }
 }
