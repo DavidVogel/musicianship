@@ -469,10 +469,10 @@ Each skill has an assessment mode, extending the existing `scored` and `self-ass
 | Timed fluency drills | Click or key press | Scored with time | Scored with time | – |
 | Rhythm reading | Tap on key, screen or pad | Scored on onset timing | Scored, two hands | Scored from claps or voice |
 | Rhythm, melody and harmony dictation | Staff entry | Scored | Enter by playing | – |
-| Sight singing | Voice | Self-assessed against reference | – | Scored on pitch and rhythm |
+| Sight singing | Voice | Self-assessed against reference | – | Scored on pitch and rhythm *(implemented; recording is optional)* |
 | Error detection | Click on score | Scored | – | – |
 | Part writing and counterpoint | Staff entry | Scored by rule checker, with instructor review for style | – | – |
-| Keyboard technique and progressions | Keyboard | Self-assessed | Scored on notes, rhythm and tempo | Fallback scoring for acoustic pianos |
+| Keyboard technique and progressions | Keyboard | Self-assessed | Scored on notes, rhythm and tempo *(implemented for single-line phrases)* | Fallback scoring for acoustic pianos *(implemented for single-line phrases)* |
 | Lead sheets, harmonization, sight reading, transposition at the keyboard | Keyboard | Self-assessed | Scored on harmony per beat, melody accuracy and continuity | – |
 | Improvisation | Keyboard, voice or instrument | Self-assessed with a checklist | Scored on constraints (pitch set, chord tones on strong beats, phrase length), recording kept | Recording kept, instructor review |
 | Sing-and-play | Voice and keyboard | Self-assessed | Keyboard scored | Both scored |
@@ -488,7 +488,7 @@ Notes for grading design:
 
 ## Mastery and review
 
-- **Three states per skill:** introduced, practicing, mastered. A skill unlocks when its prerequisites are at least practicing; a unit is complete when all of its scored skills are mastered and its self-assessed skills have been attempted at the target tempo.
+- **Three states per skill:** introduced, practicing, mastered. A skill unlocks when its prerequisites are at least practicing; a unit is complete when all of its scored skills are mastered. Skills that are still self-assessed need only to have been attempted at the target tempo.
 - **Mastery threshold:** 90 percent first-attempt accuracy over the most recent 20 items for identification and spelling; 80 percent of measures correct on first check across five consecutive dictations; three consecutive performances at target tempo with no more than one error for performed skills.
 - **Fluency targets:** fundamentals that later work depends on (key signatures, intervals, triad spelling, transposition intervals) have a time limit as well as an accuracy threshold.
 - **Spaced review:** mastered skills return at widening intervals and drop back to practicing after two failed reviews. Each session mixes roughly two parts current-unit work with one part review.

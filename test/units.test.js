@@ -4,7 +4,7 @@ import { answerPlayback, barRhythms, beatCount, entrySpace, generateRhythm, gene
 import { describeStaff, draggedPitch } from '../public/staff.js'
 import { newStaffRound, positionLabel, staffRecord } from '../public/staff-reading.js'
 import { describeAttempt, firstResult } from '../public/progress.js'
-import { allSkills, isNotation, isRhythmSkill, isSelfAssessed } from '../public/skills.js'
+import { allSkills, isNotation, isRhythmSkill, isPerformed } from '../public/skills.js'
 import { units } from '../public/units.js'
 
 const [first, second] = units
@@ -160,7 +160,7 @@ test('every skill belongs to one evidence family and has a unique ID', () => {
     assert.ok(isNotation(staff.id))
     assert.ok(isRhythmSkill(rhythm.id) && rhythm.id.startsWith('dictation.'))
     assert.ok(melody.id.startsWith('dictation.') && !isRhythmSkill(melody.id))
-    assert.ok(isSelfAssessed(singing.id) && isSelfAssessed(keyboard.id))
+    assert.ok(isPerformed(singing.id) && isPerformed(keyboard.id))
   }
   const row = { skill_id: second.skills.rhythm.id, first_pitch: null, first_rhythm: 4, measure_count: 4, completed: true }
   assert.equal(describeAttempt(row), 'Rhythmic dictation · Correct on first check · First check: rhythm 4/4 measures.')

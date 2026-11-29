@@ -1,4 +1,4 @@
-import { isNotation, isRhythmSkill, isSelfAssessed } from './skills.js'
+import { isNotation, isPerformed, isRhythmSkill } from './skills.js'
 import { describeAttempt } from './progress.js'
 
 // The thresholds follow "Mastery and review" in CURRICULUM.md.
@@ -18,13 +18,16 @@ const marks = { new: '○', practicing: '◐', mastered: '●', review: '↻' }
 
 // `rows` holds one skill's attempts, newest first.
 export function skillProgress(id, rows = [], now = Date.now()) {
+  // Self-ratings made before takes were recorded and graded no longer count.
+  if (isPerformed(id)) rows = rows.filter(row => row.self_assessment == null)
   if (!rows.length) return { state: 'new', detail: '' }
   let mastered, detail
-  if (isSelfAssessed(id)) {
+  if (isPerformed(id)) {
+    // One slip is one measure wrong in pitch or in rhythm.
     const recent = rows.slice(0, performances)
-    const close = recent.filter(row => row.self_assessment === 'close').length
-    mastered = close === performances
-    detail = `${close} of last ${recent.length} matched closely, self-rated`
+    const clean = recent.filter(row => row.first_pitch + row.first_rhythm >= 2 * row.measure_count - 1).length
+    mastered = clean === performances
+    detail = `${clean} of last ${recent.length} recorded ${recent.length === 1 ? 'take' : 'takes'} with no more than one slip`
   } else if (isNotation(id)) {
     // Naming and placing are separate items. A placement not yet answered is left out.
     const items = rows.flatMap(row => row.first_placement == null ? [row.first_identification] : [row.first_placement, row.first_identification]).slice(0, notationItems)
@@ -47,7 +50,7 @@ export function skillProgress(id, rows = [], now = Date.now()) {
   return { state: mastered ? 'mastered' : 'practicing', detail }
 }
 
-// A unit is complete when its scored skills are mastered and the self-assessed ones have been tried.
+// A unit is complete when every skill is mastered. Singing and keyboard need recorded takes.
 export function unitProgress(unit, history, now) {
   const skills = skillStages.map(([key, stage]) => {
     const skill = unit.skills[key]
@@ -56,7 +59,7 @@ export function unitProgress(unit, history, now) {
   const held = skill => skill.state === 'mastered' || skill.state === 'review'
   return {
     skills, mastered: skills.filter(held).length,
-    complete: skills.every(skill => isSelfAssessed(skill.id) ? skill.state !== 'new' : held(skill))
+    complete: skills.every(held)
   }
 }
 
@@ -89,8 +92,8 @@ export function progressHtml(units, progress, now) {
     <details class="rules"><summary>How mastery is measured</summary><ul>
       <li><strong>Read and place notes:</strong> ${notationPass} of your last ${notationItems} first answers correct. Naming and placing count separately.</li>
       <li><strong>Dictation:</strong> ${dictationPass * 100} percent of measures correct on the first check across your last ${dictations} dictations, for pitch and for rhythm.</li>
-      <li><strong>Sight singing and keyboard:</strong> your last ${performances} performances rated “Matched closely”. These are self-rated until the app can listen.</li>
+      <li><strong>Sight singing and keyboard:</strong> your last ${performances} recorded takes each have no more than one measure wrong in pitch or in rhythm. Only the first take of a phrase counts, and practice without recording is not tracked.</li>
       <li><strong>Review:</strong> a mastered skill is due for review after ${reviewAfterDays} days without practice. Results that slip below the mark return it to practicing.</li>
-      <li><strong>Unit complete:</strong> every scored skill is mastered and each self-rated skill has been tried.</li>
+      <li><strong>Unit complete:</strong> all five skills are mastered.</li>
     </ul></details>${recent}`
 }
