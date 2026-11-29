@@ -3,3 +3,4 @@ dist/
 .env
 .env.local
 docs/
+.DS_Store
