@@ -1,6 +1,6 @@
 # Musicianship
 
-> [!WARNING] Work in progress
+> [!WARNING]
 > This is a work in progress and not yet ready for production use.
 
 This is the source code for the "Musicianship" web app which is hosted at https://davidvogel.github.io/musicianship/. It is a browser-based practice app for building basic music skills such as are required for college preparation and freshman/sophomore aural skills courses.
