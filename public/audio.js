@@ -80,15 +80,38 @@ function soundClicks(count, start) {
   }
 }
 
+// The metronome heard during a take. It is a short tick pitched far above anything sung
+// or played, so the recorder can filter it out of what the microphone hears.
+// Keep these frequencies well above `analysisCeiling`.
+export const analysisCeiling = 1300
+function soundTick(frequency, at) {
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  oscillator.frequency.value = frequency
+  gain.gain.setValueAtTime(0.3, at)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.03)
+  oscillator.connect(gain).connect(context.destination)
+  oscillator.onended = () => {
+    oscillator.disconnect()
+    gain.disconnect()
+  }
+  oscillator.start(at)
+  oscillator.stop(at + 0.035)
+  return oscillator
+}
+
 // One measure of clicks before a recorded take. `onReady` runs a quarter second before
 // the downbeat, after the last click has ended, so the microphone is open in time.
-export async function countIn(clicks, onReady) {
+// `ticks` keeps the metronome going for that many beats of the take, until `stopAudio`.
+export async function countIn(clicks, onReady, ticks = 0) {
   stopAudio()
   const token = request
   await prepareAudio()
   if (request !== token) return
-  soundClicks(clicks, context.currentTime + 0.04)
-  timer = setTimeout(() => { if (request === token) { voices = []; onReady() } }, (clicks * beat - 0.21) * 1000)
+  const start = context.currentTime + 0.04
+  soundClicks(clicks, start)
+  for (let i = 0; i < ticks; i++) voices.push(soundTick(i % clicks ? 3000 : 3800, start + (clicks + i) * beat))
+  timer = setTimeout(() => { if (request === token) onReady() }, (clicks * beat - 0.21) * 1000)
 }
 
 // `countIn` is the number of clicks before the phrase, one measure's worth.

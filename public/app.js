@@ -6,8 +6,8 @@ import { firstResult } from './progress.js'
 import { gradeTake, midiName, takeFeedback } from './performance.js'
 import { connectMidi, listInputs, midiSupported, openInput } from './recorder.js'
 import { answerPlayback, beatCount, durationNames, entrySpace, grade, isRest, noteName, measureMatches, measureFeedback, measures, mergeAdjacentNotes, pitchLetter, pitchName, skipHint, rhythmFollowup, splitHeldNote } from './music.js'
-import { displayStaff, durationIcon } from './staff.js'
-import { audioContext, auditionPitch, countIn, play, prepareAudio, stopAudio, stopAudition, tempo } from './audio.js'
+import { displayHeard, displayStaff, durationIcon } from './staff.js'
+import { analysisCeiling, audioContext, auditionPitch, countIn, play, prepareAudio, stopAudio, stopAudition, tempo } from './audio.js'
 
 const stages = document.querySelector('#stages')
 const exercise = document.querySelector('#exercise')
@@ -65,7 +65,7 @@ let playbackId = 0
 let take = null
 let inputs = { audio: [], midi: [] }
 const inputKey = 'musicianship.inputs.v1'
-let inputChoice = { source: 'audio', audio: '', midi: '' }
+let inputChoice = { source: 'audio', audio: '', midi: '', metronome: false }
 try { inputChoice = { ...inputChoice, ...JSON.parse(localStorage.getItem(inputKey)) } } catch { /* Start from the defaults. */ }
 const isPerformance = () => stage === 'sing' || stage === 'keyboard'
 const escapeHtml = text => text.replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[mark])
@@ -246,16 +246,25 @@ function inputControls(keyboard) {
 function takeReport({ check, error }) {
   if (error) return `<div class="feedback retry" tabindex="-1" id="feedback"><h3>Recording could not start.</h3><p>${error}</p></div>`
   if (!check) return ''
-  if (!check.heard.length) return `<div class="feedback retry" tabindex="-1" id="feedback"><h3>Nothing was heard.</h3>
+  if (!check.take.length) return `<div class="feedback retry" tabindex="-1" id="feedback"><h3>Nothing was heard.</h3>
     <p>Check the input chosen above and try again. This take was not counted.</p></div>`
   const correct = check.result.filter(measureMatches).length
   const passed = correct === check.result.length
   const every = check.result.length === 2 ? 'Both' : 'All ' + numberWords[check.result.length]
-  const lines = check.result.map((bar, m) => `<p><strong>Measure ${m + 1}.</strong> ${takeFeedback(bar)}</p>`).join('')
+  const octaves = Math.abs(check.shift) / 12
+  const moved = octaves ? `, written ${octaves === 1 ? 'an octave' : 'two octaves'} ${check.shift < 0 ? 'higher' : 'lower'} than you sang` : ''
+  const lines = check.result.map((bar, m) => `<strong>Measure ${m + 1}.</strong> ${takeFeedback(bar)}`).join(' ')
   return `<div class="feedback ${passed ? 'correct' : 'retry'}" tabindex="-1" id="feedback">
-    <h3>${passed ? `Correct. ${every} measures match.` : `${correct} of ${check.result.length} measures correct.`}</h3>${lines}
-    <p class="heard">Heard: ${check.heard.map(note => midiName(note.midi)).join(' ')}, at about ♩ = ${check.tempo}.</p>
+    <h3>${passed ? `Correct. ${every} measures match.` : `${correct} of ${check.result.length} measures correct.`}</h3>
+    <p>This is what was heard, at about ♩ = ${check.tempo}${moved}.${passed ? '' : ' Notes that differ from the page are in red.'}</p>
+    <div class="score heard-score"><div class="stave heard-stave"></div></div>
+    ${passed ? '' : `<p>${lines}</p>`}
     <p class="heard">${passed ? '' : `Record again to practice. `}Your first take of each phrase is the one that counts toward progress. No audio was kept.</p></div>`
+}
+// The heard staff read aloud, for students who do not see it.
+function heardLabel(bars) {
+  return 'What was heard. ' + bars.map((bar, m) => `Measure ${m + 1}: ` + bar.map(({ midi, beats, flagged }) =>
+    `${midi === null ? 'rest' : midiName(midi)} for ${beats === 0.5 ? 'half a beat' : beats === 1 ? '1 beat' : beats + ' beats'}${flagged ? ', differs' : ''}`).join(', ')).join('. ')
 }
 
 function renderPerformance(focus) {
@@ -287,6 +296,8 @@ function renderPerformance(focus) {
     ${hint ? `<p class="hint"><strong>Listen for the skip.</strong> ${hint}</p>` : ''}
     <div class="take">
       <div class="entry">${inputControls(keyboard)}</div>
+      <label class="take-option"><input type="checkbox" data-input="metronome" ${inputChoice.metronome ? 'checked' : ''} ${take ? 'disabled' : ''}>
+        Keep the metronome going while I record</label>
       <div class="row" style="margin-top:16px">${record}<span class="take-status">${status}</span></div>
       <p class="take-note">Recording is optional. Your ${doing} is checked in this browser and is not saved or sent anywhere.</p>
     </div>
@@ -296,6 +307,8 @@ function renderPerformance(focus) {
       ${button('next-phrase', keyboard ? 'Play another phrase →' : 'Sing another phrase →', 'class="btn"')}
     </div>`
   displayStaff(exercise.querySelector('.stave'), target, undefined, spec)
+  const heard = exercise.querySelector('.heard-stave')
+  if (heard) displayHeard(heard, draft.check.heard, spec, heardLabel(draft.check.heard))
   if (focus) exercise.querySelector(`[data-action="${focus}"]:not(:disabled)`)?.focus({ preventScroll: true })
 }
 
@@ -317,7 +330,7 @@ async function toggleRecording() {
   render('record')
   try {
     await prepareAudio()
-    const input = await openInput({ source, deviceId: inputChoice[source] }, audioContext())
+    const input = await openInput({ source, deviceId: inputChoice[source], ceiling: analysisCeiling }, audioContext())
     if (take !== mine) {
       input.cancel()
       return
@@ -328,16 +341,16 @@ async function toggleRecording() {
     inputs = await listInputs()
     if (take !== mine) return
     render('record')
+    // Leave room for a slower tempo than the count-in.
+    const beats = Math.ceil(draft.spec.beats * draft.spec.bars * 1.3 + 2)
     await countIn(draft.spec.beats, () => {
       if (take !== mine) return
       input.start()
       mine.phase = 'recording'
       audioStatus.textContent = 'Recording.'
       render('record')
-      // Leave room for a slower tempo than the count-in.
-      const seconds = (draft.spec.beats * draft.spec.bars * 1.3 + 2) * 60 / tempo
-      mine.timer = setTimeout(() => finishTake(mine), seconds * 1000)
-    })
+      mine.timer = setTimeout(() => finishTake(mine), beats * 60 / tempo * 1000)
+    }, inputChoice.metronome ? beats : 0)
   } catch (error) {
     if (take !== mine) return
     cancelTake()
@@ -350,12 +363,13 @@ function finishTake(mine) {
   if (take !== mine) return
   clearTimeout(mine.timer)
   const heard = mine.input.stop()
+  stopAudio()
   take = null
   audioStatus.textContent = ''
   const { draft } = mine
   // A microphone cannot tell when a piano note was released, so only voices and MIDI are checked for rests.
   const graded = gradeTake(draft.target, heard, { spec: draft.spec, tempo, anyOctave: mine.singing, checkReleases: mine.singing || mine.source === 'midi' })
-  draft.check = { ...graded, heard }
+  draft.check = { ...graded, take: heard }
   if (heard.length) {
     const learner = currentLearner()
     if (!draft.takes && learner) {
@@ -381,7 +395,8 @@ async function chooseInput(field, value) {
       }
     }
     inputChoice.source = value === 'midi' ? 'midi' : 'audio'
-  } else if (field === 'audio' || field === 'midi') inputChoice[field] = value
+  } else if (field === 'metronome') inputChoice.metronome = value
+  else if (field === 'audio' || field === 'midi') inputChoice[field] = value
   try { localStorage.setItem(inputKey, JSON.stringify(inputChoice)) } catch { /* The choice lasts for this visit. */ }
   await refreshInputs()
   exercise.querySelector(`[data-input="${field}"]`)?.focus()
@@ -670,7 +685,7 @@ exercise.addEventListener('keydown', event => {
 })
 exercise.addEventListener('change', event => {
   const field = event.target.dataset.input
-  if (field && !take) void chooseInput(field, event.target.value)
+  if (field && !take) void chooseInput(field, event.target.type === 'checkbox' ? event.target.checked : event.target.value)
 })
 navigator.mediaDevices?.addEventListener?.('devicechange', () => void refreshInputs())
 window.addEventListener('pagehide', closeAudio)

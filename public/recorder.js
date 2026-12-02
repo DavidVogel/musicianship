@@ -28,7 +28,7 @@ export async function connectMidi(onChange) {
   midiAccess.onstatechange = onChange
 }
 
-async function openMicrophone(deviceId, context) {
+async function openMicrophone(deviceId, context, ceiling) {
   const request = id => navigator.mediaDevices.getUserMedia({
     audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
   })
@@ -43,16 +43,28 @@ async function openMicrophone(deviceId, context) {
     throw Error(error.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in your browser’s site settings to record.'
       : 'No microphone could be opened. Check that one is connected and try again.')
   }
+  // Opening the microphone on a phone can suspend the audio that was already running.
+  if (context.state !== 'running') await context.resume().catch(() => {})
   const source = context.createMediaStreamSource(stream)
+  // Only the range of sung and played pitches is analysed. This removes the take's
+  // metronome tick, which the microphone picks up from the speakers.
+  const lowpass = [0, 1].map(() => Object.assign(context.createBiquadFilter(), { type: 'lowpass' }))
+  for (const filter of lowpass) filter.frequency.value = ceiling
   const analyser = context.createAnalyser()
   analyser.fftSize = 2048
-  source.connect(analyser)
+  // Safari on iPhone and iPad only runs nodes that lead to the speakers, so the
+  // microphone is routed there through a silent gain. Nothing is played back.
+  const silent = context.createGain()
+  silent.gain.value = 0
+  source.connect(lowpass[0]).connect(lowpass[1]).connect(analyser).connect(silent).connect(context.destination)
   const samples = new Float32Array(analyser.fftSize)
   const frames = []
   let timer = null
   const release = () => {
     clearInterval(timer)
     source.disconnect()
+    silent.disconnect()
+    for (const filter of lowpass) filter.disconnect()
     for (const track of stream.getTracks()) track.stop()
   }
   return {
@@ -104,6 +116,7 @@ async function openMidi(deviceId) {
   }
 }
 
-export function openInput({ source, deviceId }, context) {
-  return source === 'midi' ? openMidi(deviceId) : openMicrophone(deviceId, context)
+// `ceiling` is the highest frequency, in hertz, that the microphone analysis keeps.
+export function openInput({ source, deviceId, ceiling }, context) {
+  return source === 'midi' ? openMidi(deviceId) : openMicrophone(deviceId, context, ceiling)
 }

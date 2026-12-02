@@ -109,4 +109,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 25px;border-bottom:1px solid #bbc7b7;margi
 .take-status .live{color:var(--rust);font-weight:700}
 .take-note,.feedback .heard{font-size:.84rem;color:var(--muted)}
 .take-note{margin:12px 0 0}
+.take-option{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:.92rem}
+.take-option input{width:18px;height:18px;accent-color:var(--green)}
+.feedback .heard-score{margin:10px 0 12px;border:1px solid var(--rule);border-radius:8px}
 .footer .answer{margin-right:auto}
