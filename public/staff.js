@@ -198,16 +198,14 @@ export function noteSpan(engraved, y) {
   }
 }
 
-function drawStaff(container, notes, width, entry, spec) {
-  const { Barline, Dot, Formatter, GhostNote, Renderer, Stave, StaveNote, Voice } = VexFlow
+// Size the drawing and lay out one stave per measure, up to four to a row.
+// Four measures need two systems on a narrow screen.
+function layStaves(container, width, spec, count, rowHeight) {
+  const { Barline, Renderer, Stave } = VexFlow
   container.replaceChildren()
   const renderer = new Renderer(container, Renderer.Backends.SVG)
-  const bars = measures(notes, spec)
-  const selectedBar = entry?.selected ? bars[entry.selected.measure] : []
-  // Four measures need two systems on a narrow screen.
-  const perRow = Math.min(spec.bars, width < 640 ? 2 : 4)
-  const rowCount = Math.ceil(spec.bars / perRow)
-  const rowHeight = selectedBar.length > 1 ? 150 : 120
+  const perRow = Math.min(count, width < 640 ? 2 : 4)
+  const rowCount = Math.ceil(count / perRow)
   const height = rowHeight * rowCount
   renderer.resize(width, height)
   // VexFlow sizes its host inline. Keep the host fluid for the next layout change.
@@ -215,30 +213,36 @@ function drawStaff(container, notes, width, entry, spec) {
   const context = renderer.getContext()
   context.setViewBox(0, 0, width, height)
   context.setFillStyle('currentColor').setStrokeStyle('currentColor')
-  const svg = container.querySelector('svg')
-  svg.setAttribute('role', entry ? 'group' : 'img')
-  svg.setAttribute('aria-label', describeStaff(notes, spec))
-  svg.classList.toggle('pitch-editable', Boolean(entry?.onPitch))
-
   const margin = 6
   const rows = []
   const staves = []
   for (let row = 0; row < rowCount; row++) {
     const top = row * rowHeight
-    const count = Math.min(perRow, spec.bars - row * perRow)
+    const inRow = Math.min(perRow, count - row * perRow)
     // Reserve the clef and meter width before dividing the remaining music area.
     const lead = new Stave(margin, top + 8, width - 2 * margin).addClef(spec.clef)
     if (row === 0) lead.addTimeSignature(spec.beats + '/4')
     const start = lead.getNoteStartX()
-    const each = (width - margin - start) / count
+    const each = (width - margin - start) / inRow
     lead.setWidth(start - margin + each)
     rows.push({ stave: lead, start, top })
     staves.push(lead)
-    for (let i = 1; i < count; i++) {
+    for (let i = 1; i < inRow; i++) {
       staves.push(new Stave(start + i * each, top + 8, each).setBegBarType(Barline.type.NONE))
     }
   }
   staves.at(-1).setEndBarType(Barline.type.END)
+  return { context, svg: container.querySelector('svg'), rows, staves, perRow, margin }
+}
+
+function drawStaff(container, notes, width, entry, spec) {
+  const { Dot, Formatter, GhostNote, StaveNote, Voice } = VexFlow
+  const bars = measures(notes, spec)
+  const selectedBar = entry?.selected ? bars[entry.selected.measure] : []
+  const { context, svg, rows, staves, perRow, margin } = layStaves(container, width, spec, spec.bars, selectedBar.length > 1 ? 150 : 120)
+  svg.setAttribute('role', entry ? 'group' : 'img')
+  svg.setAttribute('aria-label', describeStaff(notes, spec))
+  svg.classList.toggle('pitch-editable', Boolean(entry?.onPitch))
 
   let nextX
   let nextRow = rows[0]
@@ -333,18 +337,79 @@ function drawStaff(container, notes, width, entry, spec) {
   }
 }
 
-let observer
-export function displayStaff(container, notes, entry, spec = baseSpec) {
-  observer?.disconnect()
+const heardDurations = { 0.5: '8', 1: 'q', 1.5: 'q', 2: 'h', 3: 'h', 4: 'w' }
+const spellings = ['c', 'c#', 'd', 'eb', 'e', 'f', 'f#', 'g', 'ab', 'a', 'bb', 'b']
+
+// A recorded take, as measures of { midi, beats, tied, flagged } with a null midi for
+// a rest. Unlike a written phrase it may hold half beats, accidentals and ties.
+function drawHeard(container, bars, width, spec, label) {
+  const { Accidental, Dot, Formatter, StaveNote, StaveTie, Voice } = VexFlow
+  const { context, svg, staves, perRow } = layStaves(container, width, spec, bars.length, 120)
+  svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', label)
+  let held = null
+  bars.forEach((bar, index) => {
+    const stave = staves[index]
+    stave.setContext(context).draw()
+    const tickables = bar.map(({ midi, beats }) => {
+      const rest = midi === null
+      const name = rest ? '' : spellings[((midi % 12) + 12) % 12]
+      const dotted = beats === 1.5 || beats === 3
+      const note = new StaveNote({
+        keys: [rest ? restKeys[spec.clef] : name + '/' + (Math.floor(midi / 12) - 1)],
+        clef: spec.clef,
+        duration: heardDurations[beats] + (rest ? 'r' : ''),
+        dots: dotted ? 1 : 0,
+        autoStem: true
+      })
+      if (name.length > 1) note.addModifier(new Accidental(name[1]), 0)
+      if (dotted) Dot.buildAndAttach([note])
+      return note
+    })
+    const voice = new Voice({ numBeats: spec.beats, beatValue: 4 }).addTickables(tickables)
+    new Formatter().joinVoices([voice]).formatToStave([voice], stave)
+    voice.draw(context, stave)
+    bar.forEach(({ tied, flagged }, position) => {
+      const note = tickables[position]
+      if (flagged) note.getSVGElement().classList.add('incorrect-note')
+      // A tie that would cross to the next system is drawn as two open halves.
+      const sameRow = held && (position > 0 || index % perRow > 0)
+      const ties = !held ? [] : sameRow ? [[held, note]] : [[held, null], [null, note]]
+      for (const [firstNote, lastNote] of ties) {
+        new StaveTie({ firstNote, lastNote, firstIndexes: [0], lastIndexes: [0] }).setContext(context).draw()
+      }
+      held = tied ? note : null
+    })
+  })
+}
+
+// Each staff is redrawn when its container changes width.
+const observers = new Map()
+function keepFitted(container, draw) {
+  for (const [host, observer] of observers) {
+    if (host === container || !host.isConnected) {
+      observer.disconnect()
+      observers.delete(host)
+    }
+  }
   let previousWidth = 0
   function fit() {
     const width = container.clientWidth
     if (width > 0 && width !== previousWidth) {
       previousWidth = width
-      drawStaff(container, notes, width, entry, spec)
+      draw(width)
     }
   }
   fit()
-  observer = new ResizeObserver(fit)
+  const observer = new ResizeObserver(fit)
   observer.observe(container)
+  observers.set(container, observer)
+}
+
+export function displayStaff(container, notes, entry, spec = baseSpec) {
+  keepFitted(container, width => drawStaff(container, notes, width, entry, spec))
+}
+
+export function displayHeard(container, bars, spec, label) {
+  keepFitted(container, width => drawHeard(container, bars, width, spec, label))
 }

@@ -28,6 +28,11 @@ test('a faithful take passes, at a steady tempo of the student’s own', () => {
   assert.deepEqual(marks(slower), [[true, true], [true, true]])
   assert.equal(slower.tempo, 70)
   assert.equal(takeFeedback(slower.result[0]), 'Correct.')
+  // What was heard is written out as the phrase itself, in the written octave.
+  const low = grade(perform({ tempo: 70, octave: -1 }), { anyOctave: true })
+  assert.deepEqual(low.heard.map(bar => bar.map(note => [note.midi, note.beats])),
+    [[[60, 1], [62, 1], [64, 1], [null, 1]], [[65, 1], [64, 1], [62, 2]]])
+  assert.ok(low.heard.flat().every(note => !note.flagged))
 })
 
 test('a singer may take the whole phrase in another octave, a keyboard player may not', () => {
@@ -43,19 +48,22 @@ test('a singer may take the whole phrase in another octave, a keyboard player ma
 test('a wrong pitch is named in its measure and leaves the rhythm correct', () => {
   const graded = grade(perform({ change: { 1: () => ({ midi: 64 }) } }))
   assert.deepEqual(marks(graded), [[false, true], [true, true]])
-  assert.equal(takeFeedback(graded.result[0]), 'E4 was heard where D4 is written.')
+  assert.equal(takeFeedback(graded.result[0]), 'Compare the pitches.')
+  assert.deepEqual(graded.heard[0][1], { midi: 64, beats: 1, tied: false, flagged: true })
 })
 
 test('missing and extra notes fail both pitch and rhythm in their measure', () => {
   const missing = grade(perform().filter((_, index) => index !== 4))
   assert.deepEqual(marks(missing), [[true, true], [false, false]])
-  assert.match(takeFeedback(missing.result[1]), /^E4 was not heard/)
+  assert.deepEqual(missing.heard[1].map(note => [note.midi, note.beats]), [[65, 1], [null, 1], [62, 2]])
   const take = perform()
   take.splice(1, 0, { midi: 61, start: take[0].start + 0.3, end: take[0].start + 0.5 })
   const extra = grade(take)
   assert.deepEqual(marks(extra), [[false, false], [true, true]])
-  assert.match(takeFeedback(extra.result[0]), /an extra C♯4 was heard/i)
+  assert.deepEqual(extra.heard[0].map(note => [note.midi, note.beats, Boolean(note.flagged)]),
+    [[60, 0.5, false], [61, 0.5, true], [62, 1, false], [64, 1, false], [null, 1, false]])
   assert.deepEqual(marks(grade([])), [[false, false], [false, false]])
+  assert.deepEqual(grade([]).heard, [])
 })
 
 test('a late entry is located at the note before it', () => {
@@ -67,13 +75,18 @@ test('a late entry is located at the note before it', () => {
   }
   const graded = grade(take, { checkReleases: false })
   assert.deepEqual(marks(graded), [[true, false], [true, true]])
-  assert.equal(takeFeedback(graded.result[0]), 'The note after E4 came about a beat late.')
+  assert.equal(takeFeedback(graded.result[0]), 'Compare the rhythm.')
+  // The transcription runs a beat long, so the last note is tied into a third measure.
+  assert.deepEqual(graded.heard.map(bar => bar.map(note => [note.midi, note.beats])),
+    [[[60, 1], [62, 1], [64, 1], [null, 1]], [[null, 1], [65, 1], [64, 1], [62, 1]], [[62, 1], [null, 2], [null, 1]]])
+  assert.deepEqual(graded.heard.flat().filter(note => note.flagged).map(note => note.midi), [65])
+  assert.ok(graded.heard[1][3].tied)
 })
 
 test('holding through a rest is caught only when note endings are reliable', () => {
   const held = perform({ change: { 2: (start, end, beat) => ({ end: start + 1.9 * beat }) } })
   assert.deepEqual(marks(grade(held)), [[true, false], [true, true]])
-  assert.match(takeFeedback(grade(held).result[0]), /E4 was held through the rest/)
+  assert.deepEqual(grade(held).heard[0][2], { midi: 64, beats: 2, tied: false, flagged: true })
   assert.deepEqual(marks(grade(held, { checkReleases: false })), [[true, true], [true, true]])
 })
 
@@ -122,4 +135,34 @@ test('pitch estimates become notes, with glides dropped and repeated notes separ
   near(notes[1].end - notes[1].start, 0.93)
   near(notes[3].start - notes[2].start, 0.43)
   assert.deepEqual(segmentNotes([]), [])
+})
+
+test('an untidy but recognisable sung take is heard as the notes it was', () => {
+  // Modelled on a real take: a quiet microphone, a scoop into the first note, a second
+  // note that sags, everything a little flat and a last note that wobbles across a boundary.
+  const frames = []
+  let time = 0
+  const add = (seconds, pitch, level = 0.012) => {
+    const from = time
+    for (const end = time + seconds; time < end - 1e-9; time += 0.015) {
+      frames.push({ time, midi: typeof pitch === 'function' ? pitch((time - from) / seconds) : pitch, level })
+    }
+  }
+  const rest = () => add(0.25, null, 0.001)
+  rest()
+  add(0.15, part => 57.9 - 3 * part, 0.025)
+  add(0.1, 54.7)
+  add(0.08, null, 0.006) // the voice fades for a moment without stopping
+  add(0.2, 54.7, 0.009)
+  rest()
+  add(0.5, part => 52.8 + 1.4 * (1 - part) ** 2)
+  rest()
+  add(0.45, 52)
+  rest()
+  add(0.4, 47.8)
+  rest()
+  add(0.9, part => 49.55 + 0.25 * Math.sin(part * 40))
+  const notes = segmentNotes(frames)
+  assert.deepEqual(notes.map(note => note.midi), [55, 53, 52, 48, 50])
+  assert.ok(Math.abs(notes[0].start - 0.25) < 0.03, 'the scoop is the start of the first note')
 })
