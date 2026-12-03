@@ -1,4 +1,4 @@
-import { midiOf } from './music.js'
+import { midiOf, pitchesOf } from './music.js'
 
 let context
 let voices = []
@@ -126,11 +126,10 @@ export async function play(notes, onEnd, clicks = 0) {
     soundClicks(clicks, start)
     offset = clicks * beat
   }
-  for (const { pitch, beats } of notes) {
+  for (const note of notes) {
     const at = start + offset
-    offset += beats * beat
-    if (pitch === null) continue
-    voices.push(soundNote(pitch, at, start + offset - 0.045).oscillator)
+    offset += note.beats * beat
+    for (const pitch of pitchesOf(note)) voices.push(soundNote(pitch, at, start + offset - 0.045).oscillator)
   }
   timer = setTimeout(() => { if (request === token) { voices = []; onEnd() } }, (offset + 0.07) * 1000)
 }
