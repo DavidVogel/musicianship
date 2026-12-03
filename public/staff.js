@@ -1,4 +1,4 @@
-import { baseSpec, beatCount, isRest, measures, noteName, pitchName } from './music.js'
+import { baseSpec, beatCount, isRest, measures, noteName, pitchName, pitchesOf } from './music.js'
 
 const clefNames = { treble: 'Treble', bass: 'Bass' }
 const meterNames = { 2: 'two-four', 3: 'three-four', 4: 'four-four' }
@@ -253,10 +253,11 @@ function drawStaff(container, notes, width, entry, spec) {
     const row = rows[Math.floor(index / perRow)]
     stave.setContext(context).draw()
     if (!bar.length && index !== entry?.measure) return
-    const tickables = bar.map(({ pitch, beats }) => {
+    const tickables = bar.map(source => {
+      const { pitch, beats } = source
       const note = new StaveNote({
         // A rest is engraved around the middle line of its staff.
-        keys: [pitch === null ? restKeys[spec.clef] : vexKey(pitch)],
+        keys: pitch === null ? [restKeys[spec.clef]] : pitchesOf(source).map(vexKey),
         clef: spec.clef,
         duration: vexDurations[beats] + (pitch === null ? 'r' : ''),
         dots: beats === 3 ? 1 : 0,
@@ -337,11 +338,13 @@ function drawStaff(container, notes, width, entry, spec) {
   }
 }
 
+// The colour of `.incorrect-note` in the stylesheet, for one wrong notehead in a chord.
+const wrongInk = '#a33f2d'
 const heardDurations = { 0.5: '8', 1: 'q', 1.5: 'q', 2: 'h', 3: 'h', 4: 'w' }
 const spellings = ['c', 'c#', 'd', 'eb', 'e', 'f', 'f#', 'g', 'ab', 'a', 'bb', 'b']
 
-// A recorded take, as measures of { midi, beats, tied, flagged } with a null midi for
-// a rest. Unlike a written phrase it may hold half beats, accidentals and ties.
+// A recorded take, as measures of { midis, beats, tied, flagged, off }. A rest has no
+// midis. Unlike a written phrase it may hold half beats, accidentals and ties.
 function drawHeard(container, bars, width, spec, label) {
   const { Accidental, Dot, Formatter, StaveNote, StaveTie, Voice } = VexFlow
   const { context, svg, staves, perRow } = layStaves(container, width, spec, bars.length, 120)
@@ -351,18 +354,21 @@ function drawHeard(container, bars, width, spec, label) {
   bars.forEach((bar, index) => {
     const stave = staves[index]
     stave.setContext(context).draw()
-    const tickables = bar.map(({ midi, beats }) => {
-      const rest = midi === null
-      const name = rest ? '' : spellings[((midi % 12) + 12) % 12]
+    const tickables = bar.map(({ midis, beats, off }) => {
+      const rest = !midis.length
+      const names = midis.map(midi => spellings[((midi % 12) + 12) % 12])
       const dotted = beats === 1.5 || beats === 3
       const note = new StaveNote({
-        keys: [rest ? restKeys[spec.clef] : name + '/' + (Math.floor(midi / 12) - 1)],
+        keys: rest ? [restKeys[spec.clef]] : midis.map((midi, index) => names[index] + '/' + (Math.floor(midi / 12) - 1)),
         clef: spec.clef,
         duration: heardDurations[beats] + (rest ? 'r' : ''),
         dots: dotted ? 1 : 0,
         autoStem: true
       })
-      if (name.length > 1) note.addModifier(new Accidental(name[1]), 0)
+      names.forEach((name, index) => {
+        if (name.length > 1) note.addModifier(new Accidental(name[1]), index)
+        if (off.includes(midis[index])) note.setKeyStyle(index, { fillStyle: wrongInk, strokeStyle: wrongInk })
+      })
       if (dotted) Dot.buildAndAttach([note])
       return note
     })

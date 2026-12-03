@@ -5,7 +5,7 @@ import { progressHtml } from './mastery.js'
 import { firstResult } from './progress.js'
 import { gradeTake, midiName, takeFeedback } from './performance.js'
 import { connectMidi, listInputs, midiSupported, openInput } from './recorder.js'
-import { answerPlayback, beatCount, durationNames, entrySpace, grade, isRest, noteName, measureMatches, measureFeedback, measures, mergeAdjacentNotes, pitchLetter, pitchName, skipHint, rhythmFollowup, splitHeldNote } from './music.js'
+import { answerPlayback, beatCount, durationNames, entrySpace, grade, isChord, isRest, noteName, measureMatches, measureFeedback, measures, mergeAdjacentNotes, pitchLetter, pitchName, skipHint, rhythmFollowup, splitHeldNote } from './music.js'
 import { displayHeard, displayStaff, durationIcon } from './staff.js'
 import { analysisCeiling, audioContext, auditionPitch, countIn, play, prepareAudio, stopAudio, stopAudition, tempo } from './audio.js'
 
@@ -263,8 +263,8 @@ function takeReport({ check, error }) {
 }
 // The heard staff read aloud, for students who do not see it.
 function heardLabel(bars) {
-  return 'What was heard. ' + bars.map((bar, m) => `Measure ${m + 1}: ` + bar.map(({ midi, beats, flagged }) =>
-    `${midi === null ? 'rest' : midiName(midi)} for ${beats === 0.5 ? 'half a beat' : beats === 1 ? '1 beat' : beats + ' beats'}${flagged ? ', differs' : ''}`).join(', ')).join('. ')
+  return 'What was heard. ' + bars.map((bar, m) => `Measure ${m + 1}: ` + bar.map(({ midis, beats, flagged, off }) =>
+    `${midis.length ? (midis.length > 1 ? 'chord ' : '') + midis.map(midiName).join(' ') : 'rest'} for ${beats === 0.5 ? 'half a beat' : beats === 1 ? '1 beat' : beats + ' beats'}${flagged || off.length ? ', differs' : ''}`).join(', ')).join('. ')
 }
 
 function renderPerformance(focus) {
@@ -277,17 +277,20 @@ function renderPerformance(focus) {
     ? 'Find the C below middle C. Place your left little finger on C and your other fingers on D through G, with your thumb on G.'
     : 'Find middle C on your keyboard. Place your right thumb on C and your other fingers on D through G.'
   const instruction = keyboard
-    ? `${hand} Start on ${pitchName(target[0].pitch)} and play ${span}. To have your playing checked, choose Record and begin after the ${numberWords[spec.beats]}-beat count-in.`
+    ? `${hand} Start on ${noteName(target[0]).replace('chord', 'the chord')} and play ${span}. To have your playing checked, choose Record and begin after the ${numberWords[spec.beats]}-beat count-in.`
     : `Play the starting pitch, then sing ${span} on a syllable of your choice, in any octave that suits your voice. To have your singing checked, choose Record and begin after the ${numberWords[spec.beats]}-beat count-in.`
   const hint = keyboard ? '' : skipHint(target, spec)
   const doing = keyboard ? 'playing' : 'singing'
   const phase = take?.phase
+  // A microphone hears one pitch at a time, so chords are checked from a MIDI keyboard only.
+  const needsMidi = keyboard && target.some(isChord) && inputChoice.source !== 'midi'
   const record = phase === 'opening' ? button('record', 'Opening the input…', 'class="btn primary" disabled')
     : phase === 'count' ? button('record', '■ Cancel', 'class="btn playing"')
       : phase === 'recording' ? button('record', '■ Stop and check', 'class="btn playing"')
-        : button('record', `● ${draft.takes ? 'Record again' : 'Record my ' + doing}`, 'class="btn primary"')
+        : button('record', `● ${draft.takes ? 'Record again' : 'Record my ' + doing}`, `class="btn primary" ${needsMidi ? 'disabled' : ''}`)
   const status = phase === 'count' ? `Listen to the count-in, then ${keyboard ? 'play' : 'sing'}.`
-    : phase === 'recording' ? `<span class="live">● Recording.</span> It stops by itself at the end of the phrase.` : ''
+    : phase === 'recording' ? `<span class="live">● Recording.</span> It stops by itself at the end of the phrase.`
+      : needsMidi ? 'Chords are checked from a MIDI keyboard. Choose it under Record from.' : ''
   exercise.innerHTML = `
     <h2 id="exercise-title" tabindex="-1">${keyboard ? 'Play the phrase on your keyboard' : 'Sing from the staff'}</h2>
     <p class="instruction">${instruction}</p>

@@ -30,7 +30,7 @@ test('a faithful take passes, at a steady tempo of the student’s own', () => {
   assert.equal(takeFeedback(slower.result[0]), 'Correct.')
   // What was heard is written out as the phrase itself, in the written octave.
   const low = grade(perform({ tempo: 70, octave: -1 }), { anyOctave: true })
-  assert.deepEqual(low.heard.map(bar => bar.map(note => [note.midi, note.beats])),
+  assert.deepEqual(low.heard.map(bar => bar.map(note => [note.midis[0] ?? null, note.beats])),
     [[[60, 1], [62, 1], [64, 1], [null, 1]], [[65, 1], [64, 1], [62, 2]]])
   assert.ok(low.heard.flat().every(note => !note.flagged))
 })
@@ -49,18 +49,18 @@ test('a wrong pitch is named in its measure and leaves the rhythm correct', () =
   const graded = grade(perform({ change: { 1: () => ({ midi: 64 }) } }))
   assert.deepEqual(marks(graded), [[false, true], [true, true]])
   assert.equal(takeFeedback(graded.result[0]), 'Compare the pitches.')
-  assert.deepEqual(graded.heard[0][1], { midi: 64, beats: 1, tied: false, flagged: true })
+  assert.deepEqual(graded.heard[0][1], { midis: [64], beats: 1, tied: false, flagged: true, off: [] })
 })
 
 test('missing and extra notes fail both pitch and rhythm in their measure', () => {
   const missing = grade(perform().filter((_, index) => index !== 4))
   assert.deepEqual(marks(missing), [[true, true], [false, false]])
-  assert.deepEqual(missing.heard[1].map(note => [note.midi, note.beats]), [[65, 1], [null, 1], [62, 2]])
+  assert.deepEqual(missing.heard[1].map(note => [note.midis[0] ?? null, note.beats]), [[65, 1], [null, 1], [62, 2]])
   const take = perform()
   take.splice(1, 0, { midi: 61, start: take[0].start + 0.3, end: take[0].start + 0.5 })
   const extra = grade(take)
   assert.deepEqual(marks(extra), [[false, false], [true, true]])
-  assert.deepEqual(extra.heard[0].map(note => [note.midi, note.beats, Boolean(note.flagged)]),
+  assert.deepEqual(extra.heard[0].map(note => [note.midis[0] ?? null, note.beats, note.flagged]),
     [[60, 0.5, false], [61, 0.5, true], [62, 1, false], [64, 1, false], [null, 1, false]])
   assert.deepEqual(marks(grade([])), [[false, false], [false, false]])
   assert.deepEqual(grade([]).heard, [])
@@ -77,16 +77,16 @@ test('a late entry is located at the note before it', () => {
   assert.deepEqual(marks(graded), [[true, false], [true, true]])
   assert.equal(takeFeedback(graded.result[0]), 'Compare the rhythm.')
   // The transcription runs a beat long, so the last note is tied into a third measure.
-  assert.deepEqual(graded.heard.map(bar => bar.map(note => [note.midi, note.beats])),
+  assert.deepEqual(graded.heard.map(bar => bar.map(note => [note.midis[0] ?? null, note.beats])),
     [[[60, 1], [62, 1], [64, 1], [null, 1]], [[null, 1], [65, 1], [64, 1], [62, 1]], [[62, 1], [null, 2], [null, 1]]])
-  assert.deepEqual(graded.heard.flat().filter(note => note.flagged).map(note => note.midi), [65])
+  assert.deepEqual(graded.heard.flat().filter(note => note.flagged).map(note => note.midis), [[65]])
   assert.ok(graded.heard[1][3].tied)
 })
 
 test('holding through a rest is caught only when note endings are reliable', () => {
   const held = perform({ change: { 2: (start, end, beat) => ({ end: start + 1.9 * beat }) } })
   assert.deepEqual(marks(grade(held)), [[true, false], [true, true]])
-  assert.deepEqual(grade(held).heard[0][2], { midi: 64, beats: 2, tied: false, flagged: true })
+  assert.deepEqual(grade(held).heard[0][2], { midis: [64], beats: 2, tied: false, flagged: true, off: [] })
   assert.deepEqual(marks(grade(held, { checkReleases: false })), [[true, true], [true, true]])
 })
 
@@ -165,4 +165,68 @@ test('an untidy but recognisable sung take is heard as the notes it was', () => 
   const notes = segmentNotes(frames)
   assert.deepEqual(notes.map(note => note.midi), [55, 53, 52, 48, 50])
   assert.ok(Math.abs(notes[0].start - 0.25) < 0.03, 'the scoop is the start of the first note')
+})
+
+// I, V6/5, I in C major, as a right hand plays them: C–E–G(2) B–D–F–G(2) | C–E–G(4).
+const chordSpec = { beats: 4, bars: 2, clef: 'treble', low: -1, high: 4 }
+const cadence = [{ pitch: [0, 2, 4], beats: 2 }, { pitch: [-1, 1, 3, 4], beats: 2 }, { pitch: [0, 2, 4], beats: 4 }]
+// A MIDI take of the cadence. `keys` replaces the keys of one chord by index, and
+// each key of a chord goes down `spread` seconds after the one below it.
+function playCadence({ keys = {}, spread = 0.02, late = {} } = {}) {
+  const beat = 60 / 84
+  let at = 0.4
+  return cadence.flatMap((chord, index) => {
+    const start = at + (late[index] ?? 0) * beat
+    at += chord.beats * beat
+    return (keys[index] ?? chord.pitch.map(midiOf)).map((midi, key) => ({ midi, start: start + key * spread, end: at - 0.05 }))
+  })
+}
+const gradeCadence = take => gradeTake(cadence, take, { spec: chordSpec, tempo: 84 })
+const chords = graded => graded.heard.map(bar => bar.map(note => [note.midis, note.beats]))
+
+test('keys struck together are graded as the written chords', () => {
+  const graded = gradeCadence(playCadence())
+  assert.deepEqual(marks(graded), [[true, true], [true, true]])
+  assert.deepEqual(chords(graded), [[[[60, 64, 67], 2], [[59, 62, 65, 67], 2]], [[[60, 64, 67], 4]]])
+  // A chord rolled quickly from the bottom is still one chord, in whatever order the keys went down.
+  assert.deepEqual(marks(gradeCadence(playCadence({ spread: 0.035 }))), [[true, true], [true, true]])
+  assert.deepEqual(marks(gradeCadence(playCadence().reverse())), [[true, true], [true, true]])
+})
+
+test('a wrong or missing chord note fails pitch in its measure and is marked on the staff', () => {
+  // F♯ for F in the second chord: only that notehead is marked.
+  const wrong = gradeCadence(playCadence({ keys: { 1: [59, 62, 66, 67] } }))
+  assert.deepEqual(marks(wrong), [[false, true], [true, true]])
+  assert.deepEqual(wrong.heard[0][1], { midis: [59, 62, 66, 67], beats: 2, tied: false, flagged: false, off: [66] })
+  // The G left out of the last chord: there is no wrong notehead, so the whole chord is marked.
+  const thin = gradeCadence(playCadence({ keys: { 2: [60, 64] } }))
+  assert.deepEqual(marks(thin), [[true, true], [false, true]])
+  assert.deepEqual(thin.heard[1][0], { midis: [60, 64], beats: 4, tied: false, flagged: true, off: [] })
+  // A chord moved to another octave is wrong at a keyboard.
+  assert.deepEqual(marks(gradeCadence(playCadence({ keys: { 0: [48, 52, 55] } }))), [[false, true], [true, true]])
+})
+
+test('a chord played as separate notes is not the chord', () => {
+  const broken = gradeCadence(playCadence({ spread: 0.3 }))
+  assert.deepEqual(marks(broken).map(([pitch]) => pitch), [false, false])
+  assert.ok(broken.heard.flat().every(note => note.midis.length <= 1))
+})
+
+test('chord rhythm is judged from when each chord begins', () => {
+  const graded = gradeCadence(playCadence({ late: { 2: 1 } }))
+  assert.deepEqual(marks(graded), [[true, false], [true, true]])
+  assert.deepEqual(chords(graded)[0], [[[60, 64, 67], 2], [[59, 62, 65, 67], 2]])
+  assert.deepEqual(graded.heard[1].map(note => [note.midis.length, note.beats, note.flagged]), [[0, 1, false], [3, 3, true]])
+})
+
+test('single notes that overlap at a MIDI keyboard stay a melody', () => {
+  // Legato playing holds each key into the next note.
+  const legato = perform().map(note => ({ ...note, end: note.end + 0.2 }))
+  assert.deepEqual(marks(grade(legato, { checkReleases: false })), [[true, true], [true, true]])
+  // A neighbouring key brushed along with the right one is heard as a wrong two-note chord.
+  const brushed = perform()
+  brushed.splice(1, 0, { midi: 61, start: brushed[0].start + 0.01, end: brushed[0].end })
+  const graded = grade(brushed)
+  assert.deepEqual(marks(graded), [[false, true], [true, true]])
+  assert.deepEqual(graded.heard[0][0], { midis: [60, 61], beats: 1, tied: false, flagged: false, off: [61] })
 })

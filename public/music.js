@@ -1,4 +1,5 @@
 // Pitches are diatonic steps from middle C, negative below it. A rest has a null pitch.
+// A chord, which only played phrases use, has a list of pitches from low to high.
 // Durations are quarter-note beats.
 export const pitches = ['C', 'D', 'E', 'F', 'G']
 export const durationNames = { 1: 'Quarter', 2: 'Half', 3: 'Dotted half', 4: 'Whole' }
@@ -15,8 +16,10 @@ export function pitchName(pitch) {
   return pitchLetter(pitch) + (4 + Math.floor(pitch / 7))
 }
 export const isRest = note => note.pitch === null
+export const isChord = note => Array.isArray(note.pitch)
+export const pitchesOf = note => isRest(note) ? [] : [note.pitch].flat()
 export function noteName(note) {
-  return isRest(note) ? 'rest' : pitchName(note.pitch)
+  return isRest(note) ? 'rest' : (isChord(note) ? 'chord ' : '') + pitchesOf(note).map(pitchName).join(' ')
 }
 export function midiOf(pitch) {
   return 60 + 12 * Math.floor(pitch / 7) + semitones[degree(pitch)]
