@@ -1,18 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { answerPlayback, beatCount, entrySpace, drawPhrase, grade, measureFeedback, measures, mergeAdjacentNotes, phrases, splitHeldNote } from '../public/music.js'
+import { answerPlayback, beatCount, entrySpace, grade, measureFeedback, measures, mergeAdjacentNotes, splitHeldNote } from '../public/music.js'
 import { describeStaff, draggedPitch } from '../public/staff.js'
 
-test('each phrase fills two bars in 3/4 and includes a tonic-triad skip', () => {
-  for (const phrase of phrases) {
-    assert.deepEqual(measures(phrase).map(beatCount), [3, 3])
-    assert.ok(phrase.every(n => [1, 2, 3].includes(n.beats) && n.pitch >= 0 && n.pitch <= 4))
-    assert.ok(phrase.some((n, i) => i && n.pitch % 2 === 0 && Math.abs(phrase[i-1].pitch - n.pitch) === 2))
-    assert.ok(grade(phrase, phrase).every(r => r.pitch && r.rhythm))
-  }
-})
+// A two-measure phrase in 3/4 with a skip, as an earlier version of Unit 1.1 used.
+const sample = [[0, 1], [1, 1], [2, 1], [4, 2], [3, 1]].map(([pitch, beats]) => ({ pitch, beats }))
+
 test('grades pitch and rhythm independently by measure, including different note counts', () => {
-  const phrase = phrases[0]
+  const phrase = sample
   const modified = phrase.map(n => ({ ...n }))
   modified[0].pitch += 1
   ;[modified[3].beats, modified[4].beats] = [modified[4].beats, modified[3].beats]
@@ -22,22 +17,13 @@ test('grades pitch and rhythm independently by measure, including different note
   ])
   assert.equal(grade(phrase, [{ pitch: 0, beats: 3 }, ...phrase.slice(3)])[0].count, false)
 })
-test('new dictations differ in contour even across pool resets', () => {
-  const used = new Set()
-  let previous = phrases[0]
-  for (let i = 0; i < 100; i++) {
-    const next = drawPhrase(used, previous)
-    assert.notDeepEqual(next.map(n => n.pitch), previous.map(n => n.pitch))
-    previous = next
-  }
-})
 test('staff exposes readable measures and never describes a hidden answer', () => {
   assert.match(describeStaff([]), /Measure 1: empty. Measure 2: empty/)
-  assert.match(describeStaff(phrases[0]), /C4 for 1 beat/)
+  assert.match(describeStaff(sample), /C4 for 1 beat/)
 })
 
 test('revising an earlier measure preserves later notes and exposes only the available beats', () => {
-  const target = phrases[0]
+  const target = sample
   const answer = measures(target).flatMap((bar, measure) => bar.map(note => ({ ...note, measure })))
   const second = measures(answer)[1]
   assert.deepEqual(entrySpace(answer, answer[0]), { measure: 0, room: 1 })
@@ -61,7 +47,7 @@ test('vertical drags snap by staff spacing and stop at the lesson pitch limits',
 })
 
 test('feedback explains a missing attack or identifies individual pitch and duration errors', () => {
-  const target = phrases[0]
+  const target = sample
   const expected = measures(target)[1]
   const describe = bar => {
     const answer = [...measures(target)[0], ...bar]

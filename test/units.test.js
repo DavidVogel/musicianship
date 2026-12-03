@@ -30,13 +30,59 @@ test('a measure can be filled in every order of the allowed note values', () => 
   assert.ok(barRhythms(2, [1, 2, 3, 4]).every(bar => beatCount(bar.map(beats => ({ beats }))) === 2))
 })
 
-test('Unit 1.1 exercises keep their original two measures of 3/4 from C4 to G4', () => {
-  const melody = first.newMelody({ used: new Set() })
-  const rhythm = first.newRhythm({ used: new Set() })
-  for (const { target, spec } of [melody, rhythm]) {
-    assert.deepEqual([spec.beats, spec.bars], [3, 2])
-    assert.deepEqual(measures(target, spec).map(beatCount), [3, 3])
-    assert.ok(target.every(note => note.pitch >= 0 && note.pitch <= 4))
+test('Unit 1.1 melodies are two stepwise measures of 3/4 or 4/4 from C4 to G4, ending on C', () => {
+  const meters = new Set()
+  let previous
+  for (let i = 0; i < 300; i++) {
+    const exercise = first.newMelody({ previous })
+    const { target, spec } = exercise
+    meters.add(spec.beats)
+    assert.deepEqual([spec.bars, spec.clef, spec.low, spec.high], [2, 'treble', 0, 4])
+    assert.deepEqual(measures(target, spec).map(beatCount), [spec.beats, spec.beats])
+    assert.ok(target.length >= 4 && !target.some(isRest))
+    assert.ok(target.every(note => first.durations.includes(note.beats) && note.pitch >= 0 && note.pitch <= 4))
+    assert.ok(target.every((note, n) => !n || Math.abs(note.pitch - target[n - 1].pitch) <= 1))
+    assert.ok([0, 2, 4].includes(target[0].pitch))
+    assert.equal(target.at(-1).pitch, 0)
+    assert.ok(target.at(-1).beats >= 2)
+    if (previous) assert.notDeepEqual(target.map(n => n.pitch), previous.target.map(n => n.pitch))
+    previous = exercise
+  }
+  assert.deepEqual([...meters].sort(), [3, 4])
+})
+
+test('Unit 1.1 rhythms are two measures on middle C with at least three notes', () => {
+  const meters = new Set()
+  let previous
+  for (let i = 0; i < 200; i++) {
+    const exercise = first.newRhythm({ previous })
+    const { target, spec } = exercise
+    meters.add(spec.beats)
+    assert.deepEqual(measures(target, spec).map(beatCount), [spec.beats, spec.beats])
+    assert.ok(target.length >= 3 && target.every(note => note.pitch === 0 && first.durations.includes(note.beats)))
+    assert.ok(target.at(-1).beats >= 2)
+    if (previous) assert.notDeepEqual(target, previous.target)
+    previous = exercise
+  }
+  assert.deepEqual([...meters].sort(), [3, 4])
+})
+
+test('a new phrase never repeats the one on show in another tab', () => {
+  for (const unit of units) {
+    const reserved = unit.newMelody({})
+    const line = exercise => exercise.target.filter(note => !isRest(note)).map(note => note.pitch).join()
+    for (let i = 0; i < 300; i++) assert.notEqual(line(unit.newMelody({ reserved })), line(reserved))
+  }
+})
+
+test('focused practice in Unit 1.1 keeps the meter and the missed measure', () => {
+  for (let i = 0; i < 100; i++) {
+    const source = first.newMelody({})
+    const next = first.newMelody({ previous: source, missedBars: [0] })
+    const lengths = exercise => measures(exercise.target, exercise.spec)[0].map(note => note.beats)
+    assert.equal(next.spec.beats, source.spec.beats)
+    assert.deepEqual(lengths(next), lengths(source))
+    assert.equal(next.target.at(-1).pitch, 0)
   }
 })
 

@@ -235,11 +235,12 @@ function layStaves(container, width, spec, count, rowHeight) {
   return { context, svg: container.querySelector('svg'), rows, staves, perRow, margin }
 }
 
-function drawStaff(container, notes, width, entry, spec) {
+// `counts` writes the beat numbers under each note, for lesson examples.
+function drawStaff(container, notes, width, entry, spec, counts) {
   const { Dot, Formatter, GhostNote, StaveNote, Voice } = VexFlow
   const bars = measures(notes, spec)
   const selectedBar = entry?.selected ? bars[entry.selected.measure] : []
-  const { context, svg, rows, staves, perRow, margin } = layStaves(container, width, spec, spec.bars, selectedBar.length > 1 ? 150 : 120)
+  const { context, svg, rows, staves, perRow, margin } = layStaves(container, width, spec, spec.bars, selectedBar.length > 1 ? 150 : counts ? 134 : 120)
   svg.setAttribute('role', entry ? 'group' : 'img')
   svg.setAttribute('aria-label', describeStaff(notes, spec))
   svg.classList.toggle('pitch-editable', Boolean(entry?.onPitch))
@@ -271,6 +272,16 @@ function drawStaff(container, notes, width, entry, spec) {
     const voice = new Voice({ numBeats: spec.beats, beatValue: 4 }).addTickables(tickables)
     new Formatter().joinVoices([voice]).formatToStave([voice], stave)
     voice.draw(context, stave)
+    if (counts) {
+      let beat = 1
+      bar.forEach((source, position) => {
+        // The beat a note starts on is bold. Beats it is held through, and rests, are lighter.
+        const numbers = Array.from({ length: source.beats }, (_, held) => beat + held)
+        beat += source.beats
+        const [attack, ...held] = isRest(source) ? ['', ...numbers] : numbers
+        noteTargets.push(`<text class="beat-count" aria-hidden="true" x="${tickables[position].getAbsoluteX() + 2}" y="${row.top + 126}">${attack}${held.map((number, index) => `<tspan dx="${attack || index ? 5 : 0}">${number}</tspan>`).join('')}</text>`)
+      })
+    }
     if (!entry) return
     const setNext = x => { nextX = x; nextRow = row }
     if (!entry.selected && !entry.insertBefore && index === entry.measure) setNext(tickables[bar.length].getAbsoluteX())
@@ -391,7 +402,7 @@ function drawHeard(container, bars, width, spec, label) {
 
 // Each staff is redrawn when its container changes width.
 const observers = new Map()
-function keepFitted(container, draw) {
+export function keepFitted(container, draw) {
   for (const [host, observer] of observers) {
     if (host === container || !host.isConnected) {
       observer.disconnect()
@@ -412,8 +423,8 @@ function keepFitted(container, draw) {
   observers.set(container, observer)
 }
 
-export function displayStaff(container, notes, entry, spec = baseSpec) {
-  keepFitted(container, width => drawStaff(container, notes, width, entry, spec))
+export function displayStaff(container, notes, entry, spec = baseSpec, { counts = false } = {}) {
+  keepFitted(container, width => drawStaff(container, notes, width, entry, spec, counts))
 }
 
 export function displayHeard(container, bars, spec, label) {

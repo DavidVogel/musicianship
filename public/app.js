@@ -1,4 +1,5 @@
 import { newStaffRound, renderStaffReading, staffRecord } from './staff-reading.js'
+import { lessonClip, renderLesson } from './lesson.js'
 import { units } from './units.js'
 import { currentLearner, onProgress, saveResult, startAccount } from './account.js'
 import { progressHtml } from './mastery.js'
@@ -12,8 +13,6 @@ import { analysisCeiling, audioContext, auditionPitch, countIn, play, prepareAud
 const stages = document.querySelector('#stages')
 const exercise = document.querySelector('#exercise')
 const audioStatus = document.querySelector('#audio-status')
-const usedMelodies = new Set()
-const usedRhythms = new Set()
 const numberWords = { 2: 'two', 3: 'three', 4: 'four' }
 let unit = units.find(candidate => '#' + candidate.id === location.hash) ?? units[0]
 // The Progress tab sits beside the units and replaces the lesson while it is open.
@@ -36,27 +35,31 @@ function performanceDraft(phrase) {
   return { ...phrase, check: null, takes: 0, savedAttempt: null, error: '' }
 }
 function singingDraft(previous, reserved) {
-  return performanceDraft(unit.newMelody({ used: usedMelodies, previous, reserved }))
+  return performanceDraft(unit.newMelody({ previous, reserved }))
 }
 // Units without their own keyboard phrase draw one from the unit's melodies.
 function keyboardDraft(previous, reserved) {
-  return performanceDraft(unit.newKeyboardPhrase?.({ previous }) ?? unit.newMelody({ used: usedMelodies, previous, reserved }))
+  return performanceDraft(unit.newKeyboardPhrase?.({ previous }) ?? unit.newMelody({ previous, reserved }))
 }
 
 function freshDrafts() {
-  usedMelodies.clear()
-  usedRhythms.clear()
   const sing = singingDraft()
   return {
     staff: staffRound(),
     sing, keyboard: keyboardDraft(sing),
-    dictate: practiceDraft(unit.newMelody({ used: usedMelodies, previous: sing })),
-    rhythm: practiceDraft(unit.newRhythm({ used: usedRhythms }))
+    dictate: practiceDraft(unit.newMelody({ previous: sing })),
+    rhythm: practiceDraft(unit.newRhythm({}))
   }
 }
 
+// A unit opens on its lesson the first time and on the tab last used after that.
+const practiceStages = ['staff', 'sing', 'keyboard', 'dictate', 'rhythm']
+const stageKey = 'musicianship.stage.v1'
+let lastStages = {}
+try { lastStages = JSON.parse(localStorage.getItem(stageKey)) ?? {} } catch { /* Every unit opens on its lesson. */ }
+const openingStage = () => practiceStages.includes(lastStages[unit.id]) ? lastStages[unit.id] : 'lesson'
 let drafts = freshDrafts()
-let stage = 'sing'
+let stage = openingStage()
 let selected = null
 let insertBefore = null
 let playing = ''
@@ -81,6 +84,10 @@ function showStage(nextStage) {
   selected = null
   insertBefore = null
   stage = nextStage
+  if (stage !== 'followup') {
+    lastStages[unit.id] = stage
+    try { localStorage.setItem(stageKey, JSON.stringify(lastStages)) } catch { /* The choice lasts for this visit. */ }
+  }
   render()
   document.querySelector('#exercise-title').focus()
 }
@@ -108,7 +115,7 @@ function closeAudio() {
 function renderStages() {
   const tab = stage === 'followup' ? 'dictate' : stage
   const { skills } = unit
-  stages.innerHTML = [['staff', skills.staff.title], ['sing', skills.singing.title], ['keyboard', skills.keyboard.title], ['dictate', skills.melody.title], ['rhythm', skills.rhythm.title]].map(([id, title]) =>
+  stages.innerHTML = [['lesson', 'Lesson'], ['staff', skills.staff.title], ['sing', skills.singing.title], ['keyboard', skills.keyboard.title], ['dictate', skills.melody.title], ['rhythm', skills.rhythm.title]].map(([id, title]) =>
     button(id, title, `class="stage" ${id === tab ? 'aria-current="step"' : ''}`)
   ).join('')
 }
@@ -143,7 +150,7 @@ function startUnit() {
   drafts = freshDrafts()
   selected = null
   insertBefore = null
-  stage = 'sing'
+  stage = openingStage()
   showView()
 }
 // Returning from the Progress tab to the same unit keeps its drafts.
@@ -408,6 +415,16 @@ async function chooseInput(field, value) {
 function render(focus) {
   const active = focus ?? document.activeElement?.dataset.action
   renderStages()
+  if (stage === 'lesson') {
+    // The lesson is drawn once. After that only its play buttons change.
+    if (exercise.firstElementChild?.dataset.lesson !== unit.id) renderLesson(exercise, unit, { clip, button })
+    else for (const control of exercise.querySelectorAll('[data-play-label]')) {
+      const on = control.dataset.action === playing
+      control.textContent = on ? '■ Stop' : '▷ ' + control.dataset.playLabel
+      control.classList.toggle('playing', on)
+    }
+    return
+  }
   if (stage === 'staff') {
     renderStaffReading(exercise, drafts.staff, round => {
       const learner = currentLearner()
@@ -492,6 +509,7 @@ function render(focus) {
   }
 }
 function getClip(action) {
+  if (stage === 'lesson') return lessonClip(unit, action)?.notes
   if (action === 'start') return [currentDraft().target[0]]
   if (action === 'model') return currentDraft().target
   if (action === 'tonic') return [{ pitch: 0, beats: 1 }]
@@ -505,6 +523,10 @@ async function act(action, focus = action) {
     if (isPerformance() && view === 'unit') await toggleRecording()
     return
   }
+  if (action.startsWith('key-')) {
+    void auditionPitch(Number(action.slice(4))).catch(audioError)
+    return
+  }
   const sameClip = playing === action
   closeAudio()
   const notes = getClip(action)
@@ -515,7 +537,8 @@ async function act(action, focus = action) {
     render(action)
     try {
       // Dictation playback starts with one measure of clicks so durations can be counted.
-      const clicks = !isPerformance() && (action === 'target' || action.startsWith('bar-')) ? currentDraft().spec.beats : 0
+      const clicks = stage === 'lesson' ? lessonClip(unit, action).clicks
+        : !isPerformance() && (action === 'target' || action.startsWith('bar-')) ? currentDraft().spec.beats : 0
       await play(notes, () => { if (token === playbackId) { playing = ''; render() } }, clicks)
     } catch {
       if (token === playbackId) {
@@ -544,12 +567,12 @@ async function act(action, focus = action) {
   if (action.startsWith('practice-')) {
     const [, id, nextStage] = action.split('-')
     const next = units.find(candidate => candidate.id === id)
-    if (!next || !['staff', 'sing', 'keyboard', 'dictate', 'rhythm'].includes(nextStage)) return
+    if (!next || !practiceStages.includes(nextStage)) return
     openUnit(next)
     showStage(nextStage)
     return
   }
-  if (action === 'staff' || action === 'sing' || action === 'keyboard' || action === 'dictate' || action === 'rhythm') {
+  if (action === 'lesson' || practiceStages.includes(action)) {
     showStage(action)
     return
   }
@@ -570,14 +593,14 @@ async function act(action, focus = action) {
   const { answer, entryOrder, target, spec } = draft
   const rhythmOnly = isRhythmStage()
   if (action === 'next' && stage === 'followup') {
-    const next = unit.newMelody({ used: usedMelodies, previous: drafts.dictate, missedBars: draft.missedBars, reserved: drafts.sing })
+    const next = unit.newMelody({ previous: drafts.dictate, missedBars: draft.missedBars, reserved: drafts.sing })
     drafts.dictate = practiceDraft(next)
     showStage('dictate')
     return
   }
   if (action === 'next') {
-    drafts[stage] = practiceDraft(rhythmOnly ? unit.newRhythm({ used: usedRhythms, previous: draft })
-      : unit.newMelody({ used: usedMelodies, previous: draft, reserved: drafts.sing }))
+    drafts[stage] = practiceDraft(rhythmOnly ? unit.newRhythm({ previous: draft })
+      : unit.newMelody({ previous: draft, reserved: drafts.sing }))
     insertBefore = null
     selected = null
     render('target')
@@ -681,9 +704,9 @@ exercise.addEventListener('keydown', event => {
   if (event.key === 'Escape' && (selected || insertBefore)) {
     event.preventDefault()
     void act(insertBefore ? 'cancel-insert' : 'done')
-  } else if (event.target.matches('.note-target, .insert-target, .merge-target') && ['Enter', ' '].includes(event.key)) {
+  } else if (event.target.matches('.note-target, .insert-target, .merge-target, .key') && ['Enter', ' '].includes(event.key)) {
     event.preventDefault()
-    void act(event.target.dataset.action)
+    void act(event.target.closest('[data-action]').dataset.action)
   }
 })
 exercise.addEventListener('change', event => {

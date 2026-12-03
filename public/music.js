@@ -1,9 +1,8 @@
 // Pitches are diatonic steps from middle C, negative below it. A rest has a null pitch.
 // A chord, which only played phrases use, has a list of pitches from low to high.
 // Durations are quarter-note beats.
-export const pitches = ['C', 'D', 'E', 'F', 'G']
 export const durationNames = { 1: 'Quarter', 2: 'Half', 3: 'Dotted half', 4: 'Whole' }
-// An exercise's spec gives its meter, length, clef and pitch limits. Unit 1.1 is the default.
+// An exercise's spec gives its meter, length, clef and pitch limits. This is the default.
 export const baseSpec = { beats: 3, bars: 2, clef: 'treble', low: 0, high: 4 }
 
 const letters = 'CDEFGAB'
@@ -24,21 +23,6 @@ export function noteName(note) {
 export function midiOf(pitch) {
   return 60 + 12 * Math.floor(pitch / 7) + semitones[degree(pitch)]
 }
-const contours = [
-  [0, 1, 2, 4, 3], [2, 0, 1, 2, 3], [4, 2, 3, 2, 1],
-  [0, 2, 3, 4, 3], [2, 4, 3, 2, 1], [4, 3, 2, 0, 1],
-  [0, 1, 2, 3, 4, 2], [2, 1, 0, 2, 3, 4], [4, 2, 1, 0, 1, 2],
-  [0, 2, 1, 0], [2, 4, 3, 2], [4, 3, 2, 0]
-]
-const meters = {
-  4: [[1, 2, 1, 2], [2, 1, 2, 1], [1, 1, 1, 3], [3, 1, 1, 1]],
-  5: [[1, 1, 1, 2, 1], [1, 1, 1, 1, 2], [1, 2, 1, 1, 1], [2, 1, 1, 1, 1]],
-  6: [[1, 1, 1, 1, 1, 1]]
-}
-export const phrases = contours.flatMap(contour => meters[contour.length].map(rhythm =>
-  contour.map((pitch, index) => ({ pitch, beats: rhythm[index] }))
-))
-
 export function measures(notes, spec = baseSpec) {
   const bars = Array.from({ length: spec.bars }, () => [])
   let elapsed = 0
@@ -172,43 +156,6 @@ export function rhythmFollowup(target, firstCheck) {
   return { missedBars, target: target.map(note => ({ pitch: isRest(note) ? null : 0, beats: note.beats })) }
 }
 
-// Draw each phrase once per cycle. Consecutive exercises use different pitch contours.
-export function drawPhrase(used, previous, missedBars = [], reserved = null) {
-  const sameContour = notes => previous && notes.map(n => n.pitch).join() === previous.map(n => n.pitch).join()
-  const available = phrases.filter(p => p !== reserved && !sameContour(p))
-  let pool = available.filter(p => !used.has(p))
-  if (!pool.length) {
-    used.clear()
-    pool = available
-  }
-  if (missedBars.length) {
-    const rhythm = bar => bar.map(note => note.beats).join()
-    const source = measures(previous).map(rhythm)
-    const related = pool.filter(phrase => {
-      const bars = measures(phrase)
-      return missedBars.every(index => rhythm(bars[index]) === source[index])
-    })
-    if (related.length) pool = related
-  }
-  const next = pool[Math.floor(Math.random() * pool.length)]
-  used.add(next)
-  return next
-}
-
-// Every way to divide three beats into quarter, half or dotted-half notes.
-const rhythmBars = [[1, 1, 1], [1, 2], [2, 1], [3]]
-const rhythms = rhythmBars.flatMap(first => rhythmBars.map(second =>
-  [...first, ...second].map(beats => ({ pitch: 0, beats }))
-))
-
-export function drawRhythm(used, previous) {
-  if (used.size === rhythms.length) used.clear()
-  const pool = rhythms.filter(pattern => !used.has(pattern) && pattern !== previous)
-  const next = pool[Math.floor(Math.random() * pool.length)]
-  used.add(next)
-  return next
-}
-
 // Every ordered way to fill one measure from the allowed note values.
 export function barRhythms(beats, durations) {
   if (beats === 0) return [[]]
@@ -217,14 +164,16 @@ export function barRhythms(beats, durations) {
 
 const pick = (list, random) => list[Math.floor(random() * list.length)]
 
-// Generated rhythms close on one note that fills the last measure. `keep` holds
+// Generated rhythms close on one note that fills the last measure, or, with `openClose`,
+// on any last measure whose final note lasts two beats or more. `keep` holds
 // measure rhythms to reuse, indexed by measure. When `rests` lists rest lengths, one
 // or two values become silent, never the opening note or the closing measure.
 // Returns null when no value can take a rest, so the caller draws again.
-function generateBars(spec, durations, { keep = [], rests = [] }, random) {
+function generateBars(spec, durations, { keep = [], rests = [], openClose = false }, random) {
   const choices = barRhythms(spec.beats, durations)
+  const closes = openClose ? choices.filter(bar => bar.at(-1) >= 2) : [[spec.beats]]
   const bars = Array.from({ length: spec.bars }, (_, index) => keep[index]?.map(value => ({ ...value }))
-    ?? (index === spec.bars - 1 ? [spec.beats] : pick(choices, random)).map(beats => ({ beats, rest: false })))
+    ?? pick(index === spec.bars - 1 ? closes : choices, random).map(beats => ({ beats, rest: false })))
   if (!rests.length) return bars
   const open = bars.flatMap((bar, index) => keep[index] || index === spec.bars - 1 ? [] : bar.filter((value, position) =>
     // No measure is silent throughout. A two-beat silence in 3/4 is written as two
@@ -238,28 +187,34 @@ function generateBars(spec, durations, { keep = [], rests = [] }, random) {
 
 const rhythmKey = values => values.map(value => value.beats + (value.rest ? 'r' : '')).join()
 
-export function generateRhythm(spec, durations, { previous, rests } = {}, random = Math.random) {
+// `least` is the fewest notes and rests a pattern may have.
+export function generateRhythm(spec, durations, { previous, rests, openClose, least = 1 } = {}, random = Math.random) {
   const before = previous && rhythmKey(previous.map(note => ({ beats: note.beats, rest: isRest(note) })))
   let values
-  do values = generateBars(spec, durations, { rests }, random)?.flat()
-  while (!values || rhythmKey(values) === before)
+  do values = generateBars(spec, durations, { rests, openClose }, random)?.flat()
+  while (!values || values.length < least || rhythmKey(values) === before)
   return values.map(({ beats, rest }) => ({ pitch: rest ? null : 0, beats }))
 }
 
 // A stepwise line that starts on a tonic-triad member and ends on a tonic inside
 // the spec's range. It keeps its direction most of the time and rarely repeats a pitch.
-// The line continues by step across a rest.
-export function generateStepwisePhrase(spec, durations, { previous, keep, rests } = {}, random = Math.random) {
+// The line continues by step across a rest. Its pitches differ from those of `previous`
+// and of every phrase in `avoid`. Kept measures count toward `least` as they are.
+export function generateStepwisePhrase(spec, durations, { previous, avoid = [], keep, rests, openClose, least = 1 } = {}, random = Math.random) {
   const range = Array.from({ length: spec.high - spec.low + 1 }, (_, i) => spec.low + i)
   const tonics = range.filter(pitch => degree(pitch) === 0)
   const starts = range.filter(pitch => [0, 2, 4].includes(degree(pitch)))
-  const before = previous?.filter(note => !isRest(note)).map(note => note.pitch).join()
+  const taken = [previous, ...avoid].filter(Boolean).map(phrase => phrase.filter(note => !isRest(note)).map(note => note.pitch).join())
+  const kept = keep?.some(Boolean)
   let values, line
   do {
-    values = generateBars(spec, durations, { keep, rests }, random)?.flat()
-    if (!values) continue
+    line = null
+    values = generateBars(spec, durations, { keep, rests, openClose }, random)?.flat()
+    if (!values || (!kept && values.length < least)) continue
     const steps = values.filter(value => !value.rest).length - 1
-    let pitch = pick(starts.filter(start => tonics.some(tonic => Math.abs(tonic - start) <= steps)), random)
+    const reach = starts.filter(start => tonics.some(tonic => Math.abs(tonic - start) <= steps))
+    if (!reach.length) continue
+    let pitch = pick(reach, random)
     const end = pick(tonics.filter(tonic => Math.abs(tonic - pitch) <= steps), random)
     let direction = pitch < end || pitch === spec.low ? 1 : -1
     line = [pitch]
@@ -276,7 +231,7 @@ export function generateStepwisePhrase(spec, durations, { previous, keep, rests 
       pitch = next
       line.push(pitch)
     }
-  } while (!values || line.join() === before)
+  } while (!line || taken.includes(line.join()))
   let sounding = 0
   return values.map(({ beats, rest }) => ({ pitch: rest ? null : line[sounding++], beats }))
 }

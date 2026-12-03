@@ -4,6 +4,8 @@ A five-level sequence that takes a student from reading their first notes to the
 
 This is a design document. Unit 1.1 and part of Unit 1.2 exist in the app today; everything else is the target.
 
+The intended student is in late middle school or high school, about thirteen and up, or older. Explanations are written for that reader: plain and direct, without the games and slow pacing of materials for young children.
+
 ## Contents
 
 - [Design principles](#design-principles)
@@ -21,12 +23,13 @@ This is a design document. Unit 1.1 and part of Unit 1.2 exist in the app today;
 
 ## Design principles
 
-1. **One body of material per unit, met in every strand.** Unit 1.1 already works this way: the same C–G phrases are read, dictated, sung and played. Every later unit keeps that shape. A student who learns the Neapolitan chord writes it, hears it, sings its characteristic lowered second degree, plays it in a progression and uses it to reharmonize a tune, all in the same unit.
+1. **One body of material per unit, met in every strand.** Unit 1.1 already works this way: the same stepwise C–G phrases are read, dictated, sung and played. Every later unit keeps that shape. A student who learns the Neapolitan chord writes it, hears it, sings its characteristic lowered second degree, plays it in a progression and uses it to reharmonize a tune, all in the same unit.
 2. **Sound before symbol, then symbol to sound.** Each new element is first heard and imitated, then named and notated, then produced from notation.
 3. **Produce, do not only recognize.** Multiple choice is used for first exposure. Mastery evidence comes from singing, playing, notating or writing.
 4. **The keyboard is the lab bench.** Every harmonic concept is played, including by students whose main instrument is not piano. Keyboard technique is kept to what a school music teacher uses.
 5. **Teacher skills are threaded early.** Error detection, transposition, singing one part while playing another, and conducting while performing rhythm start in Level 1 and grow each level. They are not left to a final methods unit.
-6. **Small constraint sets with explicit prerequisites.** Each skill names its pitch set, meter, rhythm vocabulary and key range, as the existing `skills.js` entries do, so exercises can be generated and evidence can be compared across attempts.
+6. **Every unit opens with a lesson.** The Lesson tab teaches the theory the unit's other tabs test, with notated and playable examples, and ends with questions the student can check alone. A student who has never read music should be able to start at Lesson 1.1 with no other help.
+7. **Small constraint sets with explicit prerequisites.** Each skill names its pitch set, meter, rhythm vocabulary and key range, as the existing `skills.js` entries do, so exercises can be generated and evidence can be compared across attempts.
 
 Instructor settings that apply throughout: solmization system (movable do with do-based or la-based minor, scale-degree numbers, or fixed do), rhythm syllables (counting, takadimi or Kodály), and vocal range for singing exercises. Unit descriptions below use scale-degree numbers to stay neutral.
 
@@ -78,19 +81,23 @@ Levels 1 and 2 are the priority for the stated use case: a student who completes
 
 Goal: fluent reading in treble and bass clef, all major and minor keys, intervals, triads and seventh chords, with matching ear, voice and hands. A student finishing this level is ready for a college placement exam and audition aural test.
 
-### 1.1 Pulse, pitch and short phrases *(implemented)*
+### 1.1 The beat, the staff and five notes *(implemented)*
 
-- **Theory:** Treble staff, natural notes C4 to G4; quarter, half and dotted-half notes; 3/4.
-- **Rhythm:** Two-measure dictation in 3/4.
-- **Sing:** Two-measure phrases in C major with steps and one skip.
+The starting point for a student who has never read music. It keeps pitch as simple as it can be, five notes moving by step, so that the beat, note values and the time signature get the attention. Two meters are taught together because a time signature is easier to understand by contrast.
+
+- **Lesson:** Beat and tempo; quarter, half, dotted-half and whole notes; measures, bar lines and the time signature; the staff, the treble clef and C4 to G4; steps and the tonic; the right-hand C position.
+- **Theory:** Treble staff, natural notes C4 to G4.
+- **Rhythm:** Two-measure dictation in 3/4 or 4/4.
+- **Sing:** Two-measure stepwise phrases in C major, ending on C.
 - **Hear:** Two-measure melodic dictation with the same limits.
-- **Keyboard:** Play the phrase in the C five-finger position.
+- **Keyboard:** Play the phrase in the right-hand C position.
 
-### 1.2 The grand staff and simple meters *(partly implemented)*
+### 1.2 The grand staff, rests and longer phrases *(partly implemented)*
 
-In the app so far: both clefs in staff reading, four-measure rhythm and melodic dictation and sight singing in 2/4, 3/4 and 4/4 with whole notes and quarter and half rests, and a left-hand bass-clef keyboard phrase. Still to build: the aural comparison drills, error detection, rhythmic echo improvisation, two-staff reading and hands-together keyboard playing.
+In the app so far: the lesson, both clefs in staff reading, four-measure rhythm and melodic dictation and sight singing in 2/4, 3/4 and 4/4 with quarter and half rests, and a left-hand bass-clef keyboard phrase. Still to build: the aural comparison drills, error detection, rhythmic echo improvisation, two-staff reading and hands-together keyboard playing.
 
-- **Theory:** Bass clef F2 to C4; treble extended to C5; 2/4 and 4/4; whole notes; quarter, half and whole rests; bar lines and measure completion.
+- **Lesson:** The C major scale to C5 and the octave; the bass clef and its landmarks; the grand staff and middle C; 2/4; quarter, half and whole rests; working with four-measure phrases; the left-hand C position.
+- **Theory:** Bass clef F2 to C4; treble extended to C5; 2/4; quarter, half and whole rests; measure completion.
 - **Rhythm:** Four-measure reading and dictation in 2/4, 3/4 and 4/4; tap while counting aloud; begin conducting two, three and four patterns.
 - **Sing:** Stepwise phrases across the whole C major scale; echo singing before reading.
 - **Hear:** Higher or lower, step or skip or repeat, same or different phrase; four-measure stepwise dictation.
@@ -98,6 +105,8 @@ In the app so far: both clefs in staff reading, four-measure rhythm and melodic 
 - **Keyboard:** Left-hand C position; right and left hands alternating, then parallel motion.
 - **Improvise:** Echo and answer a two-measure rhythm on one pitch.
 - **Score:** Follow two staves at once: play one line while tracking the other.
+
+Skips are first sung and written in Unit 1.3, inside the tonic triad.
 
 ### 1.3 Major scales, accidentals and eighth notes
 
