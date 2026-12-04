@@ -3,6 +3,7 @@ import { lessonClip, renderLesson } from './lesson.js'
 import { units } from './units.js'
 import { currentLearner, onProgress, saveResult, startAccount } from './account.js'
 import { progressHtml } from './mastery.js'
+import { homeHtml } from './home.js'
 import { firstResult } from './progress.js'
 import { gradeTake, midiName, takeFeedback } from './performance.js'
 import { connectMidi, listInputs, midiSupported, openInput } from './recorder.js'
@@ -15,8 +16,9 @@ const exercise = document.querySelector('#exercise')
 const audioStatus = document.querySelector('#audio-status')
 const numberWords = { 2: 'two', 3: 'three', 4: 'four' }
 let unit = units.find(candidate => '#' + candidate.id === location.hash) ?? units[0]
-// The Progress tab sits beside the units and replaces the lesson while it is open.
-let view = location.hash === '#progress' ? 'progress' : 'unit'
+// Home and Progress sit beside the units and replace the unit while they are open.
+// A visit with no unit in the address starts on Home.
+let view = location.hash === '#progress' ? 'progress' : units.some(candidate => '#' + candidate.id === location.hash) ? 'unit' : 'home'
 let progress = { status: 'loading' }
 
 // An exercise is a target phrase with the spec that draws, plays and grades it.
@@ -119,22 +121,35 @@ function renderStages() {
     button(id, title, `class="stage" ${id === tab ? 'aria-current="step"' : ''}`)
   ).join('')
 }
+const pages = {
+  home: {
+    label: 'Musicianship', tail: 'Start here', title: 'Read, hear and <i>perform music</i>', name: 'Home',
+    summary: 'A course in musicianship for students aged 13 and up. Each unit teaches a little theory, then trains you to read it, hear it, sing it, play it and write it down.'
+  },
+  progress: {
+    label: 'Progress', tail: 'All units', title: 'Your <i>progress</i>', name: 'Your progress',
+    summary: 'Each skill moves from practicing to mastered on your recent results. A unit is complete when all of its skills are mastered.'
+  }
+}
+const progressIcon = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 14V9h3v5zm4.5 0V5h3v9zM11 14V2h3v12z" fill="currentColor"/></svg>'
 function renderUnit() {
-  const tracking = view === 'progress'
-  document.title = (tracking ? 'Your progress' : `${unit.title} ${unit.emphasis}`) + ' · Musicianship'
-  document.querySelector('#units').innerHTML = units.map(({ id }) =>
-    button('unit-' + id, 'Unit ' + id, `class="stage" ${!tracking && id === unit.id ? 'aria-current="true"' : ''}`)).join('') +
-    button('progress', 'Progress', `class="stage progress-tab" ${tracking ? 'aria-current="true"' : ''}`)
-  document.querySelector('#unit-label').textContent = tracking ? 'Progress' : 'Unit ' + unit.id
-  document.querySelector('#unit-title').innerHTML = tracking ? 'Your <i>progress</i>' : `${unit.title} <i>${unit.emphasis}</i>`
-  document.querySelector('#unit-summary').textContent = tracking
-    ? 'Each skill moves from practicing to mastered on your recent results. A unit is complete when all of its skills are mastered.' : unit.summary
+  const page = pages[view]
+  const current = on => on ? 'aria-current="true"' : ''
+  document.title = (page ? page.name : `${unit.title} ${unit.emphasis}`) + ' · Musicianship'
+  document.querySelector('#units').innerHTML = button('home', 'Home', `class="stage" ${current(view === 'home')}`) +
+    units.map(({ id }) => button('unit-' + id, 'Unit ' + id, `class="stage" ${current(view === 'unit' && id === unit.id)}`)).join('') +
+    button('progress', progressIcon + 'Progress', `class="progress-tab" ${current(view === 'progress')}`)
+  document.querySelector('#unit-label').textContent = page ? page.label : 'Unit ' + unit.id
+  document.querySelector('#unit-tail').textContent = page ? page.tail : 'Level 1: Fundamentals'
+  document.querySelector('#unit-title').innerHTML = page ? page.title : `${unit.title} <i>${unit.emphasis}</i>`
+  document.querySelector('#unit-summary').textContent = page ? page.summary : unit.summary
   document.querySelector('#unit-key').textContent = unit.key
   document.querySelector('#unit-meter').textContent = unit.meter
   document.querySelector('#unit-tempo').textContent = '♩ = ' + unit.tempo
-  document.querySelector('.metadata').hidden = tracking
-  document.querySelector('#lesson').hidden = tracking
-  document.querySelector('#progress').hidden = !tracking
+  document.querySelector('.metadata').hidden = Boolean(page)
+  document.querySelector('#lesson').hidden = Boolean(page)
+  document.querySelector('#home').hidden = view !== 'home'
+  document.querySelector('#progress').hidden = view !== 'progress'
 }
 function renderProgress() {
   document.querySelector('#progress-map').innerHTML = progressHtml(units, progress)
@@ -143,6 +158,7 @@ function renderProgress() {
 function showView() {
   renderUnit()
   if (view === 'progress') renderProgress()
+  else if (view === 'home') document.querySelector('#home').innerHTML = homeHtml(units, button)
   else render()
 }
 function startUnit() {
@@ -549,10 +565,11 @@ async function act(action, focus = action) {
     }
     return
   }
-  if (action === 'progress') {
-    if (view === 'progress') return
-    view = 'progress'
-    history.replaceState(null, '', '#progress')
+  if (action === 'progress' || action === 'home') {
+    if (view === action) return
+    closeAudio()
+    view = action
+    history.replaceState(null, '', action === 'home' ? location.pathname + location.search : '#progress')
     showView()
     document.querySelector('#unit-title').focus()
     return
@@ -567,7 +584,7 @@ async function act(action, focus = action) {
   if (action.startsWith('practice-')) {
     const [, id, nextStage] = action.split('-')
     const next = units.find(candidate => candidate.id === id)
-    if (!next || !practiceStages.includes(nextStage)) return
+    if (!next || !['lesson', ...practiceStages].includes(nextStage)) return
     openUnit(next)
     showStage(nextStage)
     return
