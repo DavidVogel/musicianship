@@ -194,3 +194,20 @@ nav{display:flex;flex-wrap:wrap;gap:0 25px;border-bottom:1px solid #bbc7b7;margi
 .home .footer{border-top:none;margin-top:6px}
 .home section:last-of-type{border-bottom:none}
 @media(max-width:520px){.home{padding:4px 15px 22px}.toc-unit,.toc-progress{display:block}.toc-unit .btn,.toc-progress .btn{margin-top:12px}.progress-tab{font-size:.88rem;padding:5px 12px 5px 10px}}
+
+.search{position:relative;margin-left:auto;font:400 .92rem/1.4 'Avenir Next','Segoe UI',sans-serif;letter-spacing:0}
+#search-box{width:270px;max-width:100%;min-height:38px;border:1px solid #b9c5b5;border-radius:999px;background:#fff;padding:6px 14px;font:inherit;color:var(--ink)}
+#search-box:focus-visible{outline:3px solid #bd6737;outline-offset:2px}
+#search-results{position:absolute;z-index:5;top:calc(100% + 8px);right:0;width:min(460px,calc(100vw - 28px));max-height:min(70vh,560px);overflow-y:auto;background:var(--paper);border:1px solid var(--rule);border-radius:12px;box-shadow:0 12px 34px #2d412226}
+#search-results ul{list-style:none;margin:0;padding:6px}
+.hit{display:block;width:100%;border:none;border-radius:8px;background:none;padding:9px 11px;text-align:left}
+.hit:hover,.hit:focus-visible{background:#eef2e7}
+.hit:focus-visible{outline-offset:-3px}
+.hit small{display:block;font-weight:700;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--green)}
+.hit strong{display:block;font-weight:600}
+.hit span{display:block;font-size:.86rem;color:var(--muted)}
+.hit mark{background:#f6e7a8;color:inherit;border-radius:2px}
+.no-hits{margin:0;padding:14px 17px;color:var(--muted)}
+.lesson-page h3[id]{scroll-margin-top:16px}
+.lesson-page h3:focus{outline:none}
+@media(max-width:520px){.mast-inner{gap:9px}.search{flex:1;min-width:0}#search-box{width:100%}#search-results{position:fixed;top:64px;left:14px;right:14px;width:auto}}

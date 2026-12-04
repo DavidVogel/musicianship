@@ -9,7 +9,7 @@ const assets = new Map([
   ...['index.html', 'privacy.html', 'terms.html'].map(file => ['/' + file, [file, 'text/html']]),
   ...Object.entries(vendors).map(([name, path]) => ['/vendor/' + name, ['../node_modules/' + path, 'text/javascript']]),
   ['/style.css', ['style.css', 'text/css']],
-  ...['app', 'audio', 'music', 'staff', 'staff-reading', 'account', 'progress', 'skills', 'units', 'mastery', 'performance', 'listen', 'recorder', 'lesson', 'lessons', 'home'].map(name => ['/' + name + '.js', [name + '.js', 'text/javascript']])
+  ...['app', 'audio', 'music', 'staff', 'staff-reading', 'account', 'progress', 'skills', 'units', 'mastery', 'performance', 'listen', 'recorder', 'lesson', 'lessons', 'home', 'search'].map(name => ['/' + name + '.js', [name + '.js', 'text/javascript']])
 ])
 
 const server = createServer(async (request, response) => {
