@@ -45,6 +45,16 @@ test('a singer may take the whole phrase in another octave, a keyboard player ma
   assert.deepEqual(marks(grade(leap, { anyOctave: true })), [[true, true], [false, true]])
 })
 
+test('a take with every note wrong is still written in the octave of the page', () => {
+  const flat = octave => perform({ octave }).map(note => ({ ...note, midi: note.midi - 1 }))
+  for (const octave of [-2, -1, 0, 1]) {
+    const graded = grade(flat(octave), { anyOctave: true })
+    assert.equal(graded.shift, 12 * octave)
+    assert.deepEqual(graded.heard.flat().filter(note => note.midis.length).map(note => note.midis[0]), [59, 61, 63, 64, 63, 61])
+    assert.deepEqual(marks(graded).map(([pitch]) => pitch), [false, false])
+  }
+})
+
 test('a wrong pitch is named in its measure and leaves the rhythm correct', () => {
   const graded = grade(perform({ change: { 1: () => ({ midi: 64 }) } }))
   assert.deepEqual(marks(graded), [[false, true], [true, true]])
