@@ -131,10 +131,15 @@ export function gradeTake(target, sounded, { spec, tempo, anyOctave = false, che
     })
   })
   const result = bars.map(() => ({ pitch: true, rhythm: true }))
+  // When no octave matches better than another, as when every note is wrong, the
+  // take is read in the octave nearest to where it was sung.
+  const middle = notes => notes.length ? median(notes.flatMap(note => note.midis)) : 0
+  const apart = shift => take.length ? Math.abs(middle(take) - middle(written) - shift) : Math.abs(shift)
   let best = null
   for (const shift of anyOctave ? [0, -12, 12, -24, 24] : [0]) {
     const attempt = align(written.map(note => note.midis.map(midi => midi + shift)), take.map(strike => strike.midis))
-    if (!best || attempt.cost < best.cost) best = { ...attempt, shift }
+    const nearer = best && Math.abs(attempt.cost - best.cost) < 1e-9 && apart(shift) < apart(best.shift)
+    if (!best || attempt.cost < best.cost - 1e-9 || nearer) best = { ...attempt, shift }
   }
   const { pairs, shift } = best
   const match = new Map(pairs.filter(([w, p]) => w !== null && p !== null))
