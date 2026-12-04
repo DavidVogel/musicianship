@@ -10,7 +10,12 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="mast"><div class="mast-inner"><span class="mark" aria-hidden="true">♪</span><span>Musicianship</span></div></header>
+<header class="mast"><div class="mast-inner"><span class="mark" aria-hidden="true">♪</span><span>Musicianship</span>
+  <div class="search" role="search">
+    <label class="sr-only" for="search-box">Search the course</label>
+    <input id="search-box" type="search" placeholder="Search lessons and exercises" autocomplete="off" spellcheck="false" aria-controls="search-results">
+    <div id="search-results" hidden></div>
+  </div></div></header>
 <main>
   <nav aria-label="Unit" id="units"></nav>
   <header class="intro">

@@ -128,7 +128,7 @@ export function renderLesson(container, unit, { clip, button }) {
       return figure(block, `<div class="score"><div class="${block.phrase ? 'stave' : 'note-row'}" data-figure="${figures.length - 1}"></div></div>`, action)
     }).join('')
     const title = section.practice && unit.skills[tabSkills[section.practice]].title
-    return `<section><h3>${section.title}</h3>${blocks}
+    return `<section><h3 id="section-${s}" tabindex="-1">${section.title}</h3>${blocks}
       ${title ? `<p class="to-practice">${button(section.practice, `Practice this in ${title} →`, 'class="btn"')}</p>` : ''}</section>`
   }).join('')
   container.innerHTML = `<div class="lesson-page" data-lesson="${unit.id}">

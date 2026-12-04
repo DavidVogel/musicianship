@@ -4,6 +4,7 @@ import { units } from './units.js'
 import { currentLearner, onProgress, saveResult, startAccount } from './account.js'
 import { progressHtml } from './mastery.js'
 import { homeHtml } from './home.js'
+import { buildIndex, search } from './search.js'
 import { firstResult } from './progress.js'
 import { gradeTake, midiName, takeFeedback } from './performance.js'
 import { connectMidi, listInputs, midiSupported, openInput } from './recorder.js'
@@ -617,6 +618,18 @@ async function act(action, focus = action) {
     document.querySelector('#unit-title').focus()
     return
   }
+  // A search result inside a lesson opens the lesson at that section.
+  if (action.startsWith('find-')) {
+    const [, id, section] = action.split('-')
+    const next = units.find(candidate => candidate.id === id)
+    if (!next) return
+    openUnit(next)
+    showStage('lesson')
+    const heading = exercise.querySelector('#section-' + section)
+    heading?.scrollIntoView()
+    heading?.focus({ preventScroll: true })
+    return
+  }
   if (action.startsWith('practice-')) {
     const [, id, nextStage] = action.split('-')
     const next = units.find(candidate => candidate.id === id)
@@ -749,8 +762,39 @@ async function act(action, focus = action) {
   render(focus)
   if (action === 'check') exercise.querySelector('#feedback').focus()
 }
+// Search runs in the browser over the course's own text. Results open under the box.
+const searchBox = document.querySelector('#search-box')
+const searchResults = document.querySelector('#search-results')
+const searchIndex = buildIndex(units)
+function showResults() {
+  const query = searchBox.value.trim()
+  const hits = search(searchIndex, query)
+  searchResults.hidden = query.length < 2
+  searchResults.innerHTML = `<p class="${hits.length ? 'sr-only' : 'no-hits'}" role="status">${hits.length ? `${hits.length} ${hits.length === 1 ? 'result' : 'results'}` : 'Nothing found. Try a single term, such as “rest” or “bass clef”.'}</p>
+    <ul>${hits.map(hit => `<li><button type="button" class="hit" data-action="${hit.action}"><small>${hit.where}</small><strong>${hit.title}</strong><span>${hit.snippet}</span></button></li>`).join('')}</ul>`
+}
+searchBox.addEventListener('input', showResults)
+searchBox.addEventListener('focus', showResults)
+document.querySelector('.search').addEventListener('keydown', event => {
+  const hits = [...searchResults.querySelectorAll('.hit')]
+  const at = hits.indexOf(document.activeElement)
+  if (event.key === 'Escape') {
+    searchResults.hidden = true
+    searchBox.focus()
+  } else if (event.key === 'ArrowDown' && hits.length) {
+    event.preventDefault()
+    hits[Math.min(at + 1, hits.length - 1)].focus()
+  } else if (event.key === 'ArrowUp' && at >= 0) {
+    event.preventDefault()
+    ;(hits[at - 1] ?? searchBox).focus()
+  } else if (event.key === 'Enter' && event.target === searchBox && hits.length) {
+    hits[0].click()
+  }
+})
 document.addEventListener('click', event => {
   const control = event.target.closest('[data-action]')
+  // Choosing a result or clicking elsewhere closes the results. The query stays in the box.
+  if (!event.target.closest('.search') || control) searchResults.hidden = true
   if (control && !control.disabled) void act(control.dataset.action)
 })
 exercise.addEventListener('keydown', event => {
