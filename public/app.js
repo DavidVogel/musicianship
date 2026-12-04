@@ -15,10 +15,20 @@ const stages = document.querySelector('#stages')
 const exercise = document.querySelector('#exercise')
 const audioStatus = document.querySelector('#audio-status')
 const numberWords = { 2: 'two', 3: 'three', 4: 'four' }
-let unit = units.find(candidate => '#' + candidate.id === location.hash) ?? units[0]
+// Every tab has an address: none for Home, #progress, and #<unit>/<tab> inside a unit.
+// The browser's Back and Forward buttons move between the tabs that were visited.
+const tabs = ['lesson', 'staff', 'sing', 'keyboard', 'dictate', 'rhythm']
+function placeAt(hash) {
+  if (hash === '#progress') return { view: 'progress' }
+  const [id, tab] = hash.slice(1).split('/')
+  const found = units.find(candidate => candidate.id === id)
+  return found ? { view: 'unit', unit: found, stage: tabs.includes(tab) ? tab : null } : { view: 'home' }
+}
+const arrival = placeAt(location.hash)
+let unit = arrival.unit ?? units[0]
 // Home and Progress sit beside the units and replace the unit while they are open.
 // A visit with no unit in the address starts on Home.
-let view = location.hash === '#progress' ? 'progress' : units.some(candidate => '#' + candidate.id === location.hash) ? 'unit' : 'home'
+let view = arrival.view
 let progress = { status: 'loading' }
 
 // An exercise is a target phrase with the spec that draws, plays and grades it.
@@ -55,13 +65,13 @@ function freshDrafts() {
 }
 
 // A unit opens on its lesson the first time and on the tab last used after that.
-const practiceStages = ['staff', 'sing', 'keyboard', 'dictate', 'rhythm']
+const practiceStages = tabs.slice(1)
 const stageKey = 'musicianship.stage.v1'
 let lastStages = {}
 try { lastStages = JSON.parse(localStorage.getItem(stageKey)) ?? {} } catch { /* Every unit opens on its lesson. */ }
 const openingStage = () => practiceStages.includes(lastStages[unit.id]) ? lastStages[unit.id] : 'lesson'
 let drafts = freshDrafts()
-let stage = openingStage()
+let stage = arrival.stage ?? openingStage()
 let selected = null
 let insertBefore = null
 let playing = ''
@@ -82,7 +92,18 @@ function isRhythmStage() {
 function currentDraft() {
   return stage === 'followup' ? drafts.dictate.followup : drafts[stage]
 }
-function showStage(nextStage) {
+// The rhythm follow-up belongs to the dictation tab and shares its address.
+function address() {
+  if (view === 'home') return location.pathname + location.search
+  return view === 'progress' ? '#progress' : `#${unit.id}/${stage === 'followup' ? 'dictate' : stage}`
+}
+// A move the student made adds a step to the browser's history. Anything else corrects the address in place.
+function record(push = false) {
+  const next = address()
+  if (next.startsWith('#') ? next === location.hash : !location.hash) return
+  history[push ? 'pushState' : 'replaceState'](null, '', next)
+}
+function showStage(nextStage, push = true) {
   selected = null
   insertBefore = null
   stage = nextStage
@@ -91,6 +112,7 @@ function showStage(nextStage) {
     try { localStorage.setItem(stageKey, JSON.stringify(lastStages)) } catch { /* The choice lasts for this visit. */ }
   }
   render()
+  record(push)
   document.querySelector('#exercise-title').focus()
 }
 
@@ -161,12 +183,12 @@ function showView() {
   else if (view === 'home') document.querySelector('#home').innerHTML = homeHtml(units, button)
   else render()
 }
-function startUnit() {
+function startUnit(opening = openingStage()) {
   closeAudio()
   drafts = freshDrafts()
   selected = null
   insertBefore = null
-  stage = openingStage()
+  stage = opening
   showView()
 }
 // Returning from the Progress tab to the same unit keeps its drafts.
@@ -174,9 +196,24 @@ function openUnit(next) {
   const changed = next !== unit
   unit = next
   view = 'unit'
-  history.replaceState(null, '', '#' + unit.id)
   if (changed) startUnit()
   else showView()
+}
+function openPage(page) {
+  closeAudio()
+  view = page
+  showView()
+}
+// Show the place the address names, as after Back or Forward.
+function showPlace(place) {
+  if (place.view !== 'unit') {
+    if (view !== place.view) openPage(place.view)
+    document.querySelector('#unit-title').focus()
+  } else {
+    if (place.unit !== unit || view !== 'unit') openUnit(place.unit)
+    showStage(place.stage ?? openingStage(), false)
+  }
+  record()
 }
 function audioError() {
   audioStatus.classList.remove('sr-only')
@@ -567,10 +604,8 @@ async function act(action, focus = action) {
   }
   if (action === 'progress' || action === 'home') {
     if (view === action) return
-    closeAudio()
-    view = action
-    history.replaceState(null, '', action === 'home' ? location.pathname + location.search : '#progress')
-    showView()
+    openPage(action)
+    record(true)
     document.querySelector('#unit-title').focus()
     return
   }
@@ -578,13 +613,14 @@ async function act(action, focus = action) {
     const next = units.find(candidate => candidate.id === action.slice(5))
     if (!next || (next === unit && view === 'unit')) return
     openUnit(next)
+    record(true)
     document.querySelector('#unit-title').focus()
     return
   }
   if (action.startsWith('practice-')) {
     const [, id, nextStage] = action.split('-')
     const next = units.find(candidate => candidate.id === id)
-    if (!next || !['lesson', ...practiceStages].includes(nextStage)) return
+    if (!next || !tabs.includes(nextStage)) return
     openUnit(next)
     showStage(nextStage)
     return
@@ -732,11 +768,14 @@ exercise.addEventListener('change', event => {
 })
 navigator.mediaDevices?.addEventListener?.('devicechange', () => void refreshInputs())
 window.addEventListener('pagehide', closeAudio)
+window.addEventListener('popstate', () => showPlace(placeAt(location.hash)))
 await document.fonts.load('40px Bravura')
 showView()
+record()
 void refreshInputs()
 onProgress(next => {
   progress = next
   if (view === 'progress') renderProgress()
 })
-await startAccount(startUnit)
+// A change of account starts the exercises afresh on the tab that is open.
+await startAccount(() => startUnit(tabs.includes(stage) ? stage : 'dictate'))
