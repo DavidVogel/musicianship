@@ -1,4 +1,5 @@
 import { lessons } from './lessons.js'
+import { glossary, references } from './reference.js'
 import { skillStages } from './mastery.js'
 import { planned } from './home.js'
 
@@ -7,7 +8,7 @@ import { planned } from './home.js'
 const plain = html => html.replace(/<[^>]+>/g, '')
 function blockText(block) {
   if (typeof block === 'string') return plain(block)
-  return [block.list, block.questions?.flat(), block.label, block.caption].flat().filter(Boolean).map(plain).join(' ')
+  return [block.list, block.questions?.flat(), block.table?.head, block.table?.rows.flat(), block.label, block.caption].flat().filter(Boolean).map(plain).join(' ')
 }
 
 export function buildIndex(units) {
@@ -21,8 +22,16 @@ export function buildIndex(units) {
     entries.push({ where: name, title: `${unit.title} ${unit.emphasis}`, action: 'unit-' + unit.id, text: `${unit.summary} Key: ${unit.key}. Meter: ${unit.meter}.` })
     entries.push({ where: name + ' / Lesson', title: lesson.title, action: `practice-${unit.id}-lesson`, text: [lesson.intro, ...lesson.goals].join(' ') })
     lesson.sections.forEach((section, index) => entries.push({
-      where: name + ' / Lesson', title: section.title, action: `find-${unit.id}-${index}`, text: section.blocks.map(blockText).filter(Boolean).join(' ')
+      where: name + ' / Lesson', title: section.title, action: `find-${unit.id}-lesson-${index}`, text: section.blocks.map(blockText).filter(Boolean).join(' ')
     }))
+    // Glossary terms are found one by one, in the unit that introduces them.
+    const reference = references[unit.id]
+    reference.sections.forEach((section, index) => {
+      const found = `find-${unit.id}-reference-${index}`
+      if (section.blocks.some(block => block.terms)) {
+        for (const [term, meaning] of glossary[unit.id]) entries.push({ where: name + ' / Glossary', title: term, action: found, text: meaning })
+      } else entries.push({ where: name + ' / Reference', title: section.title, action: found, text: section.blocks.map(blockText).filter(Boolean).join(' ') })
+    })
     for (const [skill, stage] of skillStages) {
       const { title, constraints, response } = unit.skills[skill]
       entries.push({ where: name + ' / Practice', title, action: `practice-${unit.id}-${stage}`, text: `${response} ${constraints}` })

@@ -18,7 +18,9 @@ const audioStatus = document.querySelector('#audio-status')
 const numberWords = { 2: 'two', 3: 'three', 4: 'four' }
 // Every tab has an address: none for Home, #progress, and #<unit>/<tab> inside a unit.
 // The browser's Back and Forward buttons move between the tabs that were visited.
-const tabs = ['lesson', 'staff', 'sing', 'keyboard', 'dictate', 'rhythm']
+const tabs = ['lesson', 'staff', 'sing', 'keyboard', 'dictate', 'rhythm', 'reference']
+// The lesson and the reference are pages to read. The tabs between them are practice.
+const isReading = () => stage === 'lesson' || stage === 'reference'
 function placeAt(hash) {
   if (hash === '#progress') return { view: 'progress' }
   const [id, tab] = hash.slice(1).split('/')
@@ -66,7 +68,7 @@ function freshDrafts() {
 }
 
 // A unit opens on its lesson the first time and on the tab last used after that.
-const practiceStages = tabs.slice(1)
+const practiceStages = tabs.slice(1, -1)
 const stageKey = 'musicianship.stage.v1'
 let lastStages = {}
 try { lastStages = JSON.parse(localStorage.getItem(stageKey)) ?? {} } catch { /* Every unit opens on its lesson. */ }
@@ -140,7 +142,7 @@ function closeAudio() {
 function renderStages() {
   const tab = stage === 'followup' ? 'dictate' : stage
   const { skills } = unit
-  stages.innerHTML = [['lesson', 'Lesson'], ['staff', skills.staff.title], ['sing', skills.singing.title], ['keyboard', skills.keyboard.title], ['dictate', skills.melody.title], ['rhythm', skills.rhythm.title]].map(([id, title]) =>
+  stages.innerHTML = [['lesson', 'Lesson'], ['staff', skills.staff.title], ['sing', skills.singing.title], ['keyboard', skills.keyboard.title], ['dictate', skills.melody.title], ['rhythm', skills.rhythm.title], ['reference', 'Reference']].map(([id, title]) =>
     button(id, title, `class="stage" ${id === tab ? 'aria-current="step"' : ''}`)
   ).join('')
 }
@@ -469,9 +471,9 @@ async function chooseInput(field, value) {
 function render(focus) {
   const active = focus ?? document.activeElement?.dataset.action
   renderStages()
-  if (stage === 'lesson') {
-    // The lesson is drawn once. After that only its play buttons change.
-    if (exercise.firstElementChild?.dataset.lesson !== unit.id) renderLesson(exercise, unit, { clip, button })
+  if (isReading()) {
+    // The page is drawn once. After that only its play buttons change.
+    if (exercise.firstElementChild?.dataset.lesson !== `${stage}-${unit.id}`) renderLesson(exercise, unit, { clip, button }, stage)
     else for (const control of exercise.querySelectorAll('[data-play-label]')) {
       const on = control.dataset.action === playing
       control.textContent = on ? '■ Stop' : '▷ ' + control.dataset.playLabel
@@ -563,7 +565,7 @@ function render(focus) {
   }
 }
 function getClip(action) {
-  if (stage === 'lesson') return lessonClip(unit, action)?.notes
+  if (isReading()) return lessonClip(unit, action)?.notes
   if (action === 'start') return [currentDraft().target[0]]
   if (action === 'model') return currentDraft().target
   if (action === 'tonic') return [{ pitch: 0, beats: 1 }]
@@ -591,7 +593,7 @@ async function act(action, focus = action) {
     render(action)
     try {
       // Dictation playback starts with one measure of clicks so durations can be counted.
-      const clicks = stage === 'lesson' ? lessonClip(unit, action).clicks
+      const clicks = isReading() ? lessonClip(unit, action).clicks
         : !isPerformance() && (action === 'target' || action.startsWith('bar-')) ? currentDraft().spec.beats : 0
       await play(notes, () => { if (token === playbackId) { playing = ''; render() } }, clicks)
     } catch {
@@ -618,13 +620,13 @@ async function act(action, focus = action) {
     document.querySelector('#unit-title').focus()
     return
   }
-  // A search result inside a lesson opens the lesson at that section.
+  // A search result inside a lesson or reference page opens the page at that section.
   if (action.startsWith('find-')) {
-    const [, id, section] = action.split('-')
+    const [, id, page, section] = action.split('-')
     const next = units.find(candidate => candidate.id === id)
-    if (!next) return
+    if (!next || !['lesson', 'reference'].includes(page)) return
     openUnit(next)
-    showStage('lesson')
+    showStage(page)
     const heading = exercise.querySelector('#section-' + section)
     heading?.scrollIntoView()
     heading?.focus({ preventScroll: true })
@@ -638,7 +640,7 @@ async function act(action, focus = action) {
     showStage(nextStage)
     return
   }
-  if (action === 'lesson' || practiceStages.includes(action)) {
+  if (tabs.includes(action)) {
     showStage(action)
     return
   }
@@ -792,6 +794,15 @@ document.querySelector('.search').addEventListener('keydown', event => {
   }
 })
 document.addEventListener('click', event => {
+  // A link to a section of the page scrolls there without changing the tab's address.
+  const jump = event.target.closest('[data-jump]')
+  if (jump) {
+    event.preventDefault()
+    const heading = exercise.querySelector('#section-' + jump.dataset.jump)
+    heading.scrollIntoView()
+    heading.focus({ preventScroll: true })
+    return
+  }
   const control = event.target.closest('[data-action]')
   // Choosing a result or clicking elsewhere closes the results. The query stays in the box.
   if (!event.target.closest('.search') || control) searchResults.hidden = true
