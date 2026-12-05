@@ -4,6 +4,7 @@ import { units } from './units.js'
 import { currentLearner, onProgress, saveResult, startAccount } from './account.js'
 import { progressHtml } from './mastery.js'
 import { homeHtml } from './home.js'
+import { homeArt } from './home-art.js'
 import { buildIndex, search } from './search.js'
 import { firstResult } from './progress.js'
 import { gradeTake, midiName, takeFeedback } from './performance.js'
@@ -174,6 +175,9 @@ function renderUnit() {
   document.querySelector('.metadata').hidden = Boolean(page)
   document.querySelector('#lesson').hidden = Boolean(page)
   document.querySelector('#home').hidden = view !== 'home'
+  const picture = document.querySelector('#home-art')
+  picture.hidden = view !== 'home'
+  if (view === 'home' && !picture.innerHTML) picture.innerHTML = homeArt()
   document.querySelector('#progress').hidden = view !== 'progress'
 }
 function renderProgress() {
