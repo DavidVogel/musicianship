@@ -1,4 +1,5 @@
 import { lessons } from './lessons.js'
+import { references } from './reference.js'
 import { skillStages } from './mastery.js'
 
 // The landing page: what the course is, how a unit works and a table of contents.
@@ -17,7 +18,8 @@ const parts = [
   ['Sight singing', 'Sing a written phrase. Record it and the app shows the notes it heard.'],
   ['Functional keyboard', 'Play a written phrase on a piano or keyboard, by microphone or MIDI.'],
   ['Melodic dictation', 'Listen to a melody and write down its pitches and rhythm.'],
-  ['Rhythmic dictation', 'Listen to a rhythm and write down how long each note lasts.']
+  ['Rhythmic dictation', 'Listen to a rhythm and write down how long each note lasts.'],
+  ['Reference', 'Look things up: the key ideas, charts and a glossary of every term so far.']
 ]
 
 // `button` makes a button that the app acts on, as on the practice tabs.
@@ -27,14 +29,14 @@ export function homeHtml(units, button) {
     const practice = skillStages.map(([skill, stage]) => `<li>${button(`practice-${unit.id}-${stage}`, unit.skills[skill].title, 'class="link"')}</li>`).join('')
     return `<li class="toc-unit">
       <div><small>Unit ${unit.id}</small><h3>${unit.title} ${unit.emphasis}</h3><p>${unit.summary}</p>
-        <ul class="toc-parts"><li>${button(`practice-${unit.id}-lesson`, `Lesson: ${lesson.title}`, 'class="link"')} <span>about ${lesson.minutes} minutes</span></li>${practice}</ul></div>
+        <ul class="toc-parts"><li>${button(`practice-${unit.id}-lesson`, `Lesson: ${lesson.title}`, 'class="link"')} <span>about ${lesson.minutes} minutes</span></li>${practice}<li>${button(`practice-${unit.id}-reference`, `Reference: ${references[unit.id].title}`, 'class="link"')}</li></ul></div>
       ${button('unit-' + unit.id, `Open Unit ${unit.id} →`, 'class="btn"')}</li>`
   }).join('')
   const later = planned.map(([id, title]) => `<li class="toc-unit planned"><div><small>Unit ${id} <span>/</span> planned</small><h3>${title}</h3></div></li>`).join('')
   return `<div class="home">
     <section><h2>How a unit works</h2>
       <p>Musicianship is the set of skills behind reading and understanding music: knowing what the page says, hearing it in your head, and being able to sing, play and write it. This course builds those skills together, a little at a time. It starts from the very beginning, so you do not need to read music yet.</p>
-      <p>Each unit has six tabs. Start with the lesson, then work through the practice tabs in any order. Every exercise is new each time, so you can repeat a tab as often as you like.</p>
+      <p>Each unit has seven tabs. Start with the lesson, then work through the practice tabs in any order. The reference tab is there whenever you need to look something up. Every exercise is new each time, so you can repeat a tab as often as you like.</p>
       <ol class="parts">${parts.map(([name, text]) => `<li><strong>${name}</strong><span>${text}</span></li>`).join('')}</ol>
     </section>
     <section><h2>What you need</h2>

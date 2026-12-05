@@ -29,7 +29,8 @@ The intended student is in late middle school or high school, about thirteen and
 4. **The keyboard is the lab bench.** Every harmonic concept is played, including by students whose main instrument is not piano. Keyboard technique is kept to what a school music teacher uses.
 5. **Teacher skills are threaded early.** Error detection, transposition, singing one part while playing another, and conducting while performing rhythm start in Level 1 and grow each level. They are not left to a final methods unit.
 6. **Every unit opens with a lesson.** The Lesson tab teaches the theory the unit's other tabs test, with notated and playable examples, and ends with questions the student can check alone. A student who has never read music should be able to start at Lesson 1.1 with no other help.
-7. **Small constraint sets with explicit prerequisites.** Each skill names its pitch set, meter, rhythm vocabulary and key range, as the existing `skills.js` entries do, so exercises can be generated and evidence can be compared across attempts.
+7. **Every unit closes with a reference.** The Reference tab gathers what has been taught up to that unit for looking things up: the key ideas, charts of note values, meters, staff notes and hand positions, and a glossary. The glossary is cumulative, and every term a lesson introduces in bold appears in it.
+8. **Small constraint sets with explicit prerequisites.** Each skill names its pitch set, meter, rhythm vocabulary and key range, as the existing `skills.js` entries do, so exercises can be generated and evidence can be compared across attempts.
 
 Instructor settings that apply throughout: solmization system (movable do with do-based or la-based minor, scale-degree numbers, or fixed do), rhythm syllables (counting, takadimi or Kodály), and vocal range for singing exercises. Unit descriptions below use scale-degree numbers to stay neutral.
 

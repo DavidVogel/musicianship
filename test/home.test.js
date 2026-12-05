@@ -10,7 +10,7 @@ const html = homeHtml(units, button)
 test('the contents link every unit, its lesson and each of its practice tabs', () => {
   for (const unit of units) {
     assert.ok(html.includes(`${unit.title} ${unit.emphasis}`))
-    for (const stage of ['lesson', 'staff', 'sing', 'keyboard', 'dictate', 'rhythm']) {
+    for (const stage of ['lesson', 'staff', 'sing', 'keyboard', 'dictate', 'rhythm', 'reference']) {
       assert.ok(html.includes(`data-action="practice-${unit.id}-${stage}"`), `${unit.id} ${stage}`)
     }
   }

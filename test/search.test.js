@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { buildIndex, search } from '../public/search.js'
 import { units } from '../public/units.js'
 import { lessons } from '../public/lessons.js'
+import { glossary } from '../public/reference.js'
 
 const index = buildIndex(units)
 const find = query => search(index, query)
@@ -10,7 +11,8 @@ const find = query => search(index, query)
 test('every unit, lesson section and practice tab can be found', () => {
   for (const unit of units) {
     const sections = lessons[unit.id].sections.length
-    assert.equal(index.filter(entry => entry.action.startsWith(`find-${unit.id}-`)).length, sections)
+    assert.equal(index.filter(entry => entry.action.startsWith(`find-${unit.id}-lesson-`)).length, sections)
+    for (const [term] of glossary[unit.id]) assert.ok(index.some(entry => entry.title === term && entry.action.startsWith(`find-${unit.id}-reference-`)), term)
     for (const stage of ['lesson', 'staff', 'sing', 'keyboard', 'dictate', 'rhythm']) {
       assert.ok(index.some(entry => entry.action === `practice-${unit.id}-${stage}`))
     }
@@ -19,7 +21,9 @@ test('every unit, lesson section and practice tab can be found', () => {
 })
 
 test('a search finds the lesson section that teaches a term', () => {
-  assert.match(find('bass clef')[0].action, /^find-1\.2-\d+$/)
+  assert.match(find('bass clef')[0].action, /^find-1\.2-(lesson|reference)-\d+$/)
+  // A term's own glossary entry comes first.
+  assert.deepEqual([find('tonic')[0].where, find('tonic')[0].action.slice(0, 19)], ['Unit 1.1 / Glossary', 'find-1.1-reference-'])
   assert.ok(find('dotted half').some(hit => hit.action.startsWith('find-1.1-')))
   assert.equal(find('sight singing')[0].action, 'practice-1.1-sing')
   assert.equal(find('progress')[0].action, 'progress')
@@ -45,6 +49,6 @@ test('matches are marked in an excerpt that is safe to insert as HTML', () => {
   assert.deepEqual(find('.*'), [])
   assert.deepEqual(find('<i>(('), [])
   // A note name is a whole word: "c" finds the note C, not "clef".
-  assert.ok(find('middle c').every(hit => !/<mark>c<\/mark>[a-z]/i.test(hit.title + hit.snippet)))
-  assert.match(find('middle c')[0].snippet, /<mark>middle<\/mark> <mark>C<\/mark>/)
+  assert.ok(find('middle c').every(hit => !/<mark>c<\/mark>[a-z]/i.test(hit.title + ' ' + hit.snippet)))
+  assert.match(find('middle c')[0].title, /<mark>Middle<\/mark> <mark>C<\/mark>/)
 })
