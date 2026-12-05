@@ -222,3 +222,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 25px;border-bottom:1px solid #bbc7b7;margi
 .terms dd{margin:0;color:var(--muted)}
 .reference-page section>p{color:var(--muted)}
 @media(max-width:520px){.terms div{grid-template-columns:1fr}.chart th,.chart td{padding-right:12px;font-size:.9rem}}
+
+#home-art{flex:0 0 min(44%,400px);align-self:center}
+#home-art svg{display:block;width:100%;height:auto}
+@media(max-width:760px){#home-art{max-width:400px;margin-top:20px}}
